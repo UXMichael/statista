@@ -1,0 +1,7495 @@
+{
+ "openapi": "3.0.1",
+ "info": {
+  "title": "GENESIS-Online RESTful-JSON-API",
+  "description": "This RESTfull-JSON API of GENESIS-Online is published to enable users to communicate with GENESIS via REST.",
+  "contact": {
+   "name": "Contact us",
+   "url": "https://www.destatis.de/DE/Service/Kontakt/Genesis/Servicekontakt-GENESIS.html"
+  },
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "/genesisws"
+  }
+ ],
+ "paths": {
+  "/rest/2020/catalogue/cubes2statistic": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of cubes associated to a statistics.",
+    "operationId": "cubes2statisticPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of cube-items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Cubes2StatisticCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/cubes2variable": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of cubes associated to a variable.",
+    "operationId": "cubes2variablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of cube-items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Cubes2VariableCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/cubes": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of cubes.",
+    "operationId": "cubesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of cube-items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CubesCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/jobs": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of jobs.",
+    "operationId": "jobsPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "type": {
+          "type": "string",
+          "default": "Alle"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of job-items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/JobsCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/modifieddata": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of modified data items.",
+    "operationId": "modifieddataPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "type": {
+          "type": "string",
+          "default": "Alle"
+         },
+         "date": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of modified data items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ModifiedDataCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/qualitysigns": {
+   "get": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of quality signs.",
+    "operationId": "qualitysigns",
+    "parameters": [
+     {
+      "name": "language",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "default": "de"
+      }
+     }
+    ],
+    "responses": {
+     "default": {
+      "description": "List of quality signs.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/QualitySignsCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of quality signs.",
+    "operationId": "qualitysignsPost",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of quality signs.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/QualitySignsCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/results": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of results.",
+    "operationId": "resultsPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of result items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ResultsCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/statistics2variable": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of statistics associated to a variable.",
+    "operationId": "statistics2variablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of statistic items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Statistics2VariableCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/statistics": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of statistics.",
+    "operationId": "statisticsPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of statistic items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/StatisticsCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/tables2statistic": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of tables associated to a statistic.",
+    "operationId": "tables2statisticPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of table items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Tables2StatisticCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/tables2variable": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of tables associated to a variable.",
+    "operationId": "tables2variablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of table items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Tables2VariableCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/tables": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of tables.",
+    "operationId": "tablesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of table items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TablesCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/terms": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of terms.",
+    "operationId": "termsPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of term items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TermsCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/timeseries2statistic": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of timeseries to a statistic.",
+    "operationId": "timeseries2statisticPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of timeseries items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Timeseries2StatisticCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/timeseries2variable": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of timeseries to a variable.",
+    "operationId": "timeseries2variablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of timeseries items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Timeseries2VariableCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/timeseries": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of timeseries.",
+    "operationId": "timeseriesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of timeseries items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TimeseriesCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/values2variable": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of values to a variable.",
+    "operationId": "values2variablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of value items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Values2VariableCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/values": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of values.",
+    "operationId": "valuesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of value items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ValuesCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/variables2statistic": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of variables to a statistic.",
+    "operationId": "variables2statisticPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "type": {
+          "type": "string",
+          "default": "Alle"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of variable items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Variables2StatisticCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/catalogue/variables": {
+   "post": {
+    "tags": [
+     "catalogue"
+    ],
+    "summary": "Service to retrieve a list of variables.",
+    "operationId": "variablesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "selection": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "searchcriterion": {
+          "type": "string",
+          "default": "Code"
+         },
+         "sortcriterion": {
+          "type": "string",
+          "default": "Name"
+         },
+         "type": {
+          "type": "string",
+          "default": "Alle"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "List of variable items.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/VariablesCatalogue"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/chart2result": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a chart to a reult.",
+    "operationId": "chart2resultPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "charttype": {
+          "type": "string",
+          "default": "0"
+         },
+         "drawpoints": {
+          "type": "string",
+          "default": "false"
+         },
+         "zoom": {
+          "type": "string",
+          "default": "2"
+         },
+         "focus": {
+          "type": "string",
+          "default": "false"
+         },
+         "tops": {
+          "type": "string",
+          "default": "false"
+         },
+         "format": {
+          "type": "string",
+          "default": "png"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "PNG-File.",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/chart2table": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a chart to a table.",
+    "operationId": "chart2tablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "charttype": {
+          "type": "string",
+          "default": "0"
+         },
+         "drawpoints": {
+          "type": "string",
+          "default": "false"
+         },
+         "zoom": {
+          "type": "string",
+          "default": "2"
+         },
+         "focus": {
+          "type": "string",
+          "default": "false"
+         },
+         "tops": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "png"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "PNG-File.",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/chart2timeseries": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a chart to a time series.",
+    "operationId": "chart2timeseriesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "charttype": {
+          "type": "string",
+          "default": "0"
+         },
+         "drawpoints": {
+          "type": "string",
+          "default": "false"
+         },
+         "zoom": {
+          "type": "string",
+          "default": "2"
+         },
+         "focus": {
+          "type": "string",
+          "default": "false"
+         },
+         "tops": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "png"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "PNG-File.",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/cube": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a cube.",
+    "operationId": "cubePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "values": {
+          "type": "string",
+          "default": "true"
+         },
+         "metadata": {
+          "type": "string",
+          "default": "false"
+         },
+         "additionals": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "csv"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "CubeData-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/VariableMetadata"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/cubefile": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a cube as a file.",
+    "operationId": "cubefilePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "values": {
+          "type": "string",
+          "default": "true"
+         },
+         "metadata": {
+          "type": "string",
+          "default": "false"
+         },
+         "additionals": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "datencsv"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "Response-object.",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/map2result": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a map to a result.",
+    "operationId": "map2resultPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "maptype": {
+          "type": "string",
+          "default": "0"
+         },
+         "classes": {
+          "type": "string",
+          "default": "5"
+         },
+         "classification": {
+          "type": "string",
+          "default": "0"
+         },
+         "zoom": {
+          "type": "string",
+          "default": "2"
+         },
+         "format": {
+          "type": "string",
+          "default": "png"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "PNG-File.",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/map2table": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a map to a table.",
+    "operationId": "map2tablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "maptype": {
+          "type": "string",
+          "default": "0"
+         },
+         "classes": {
+          "type": "string",
+          "default": "5"
+         },
+         "classification": {
+          "type": "string",
+          "default": "0"
+         },
+         "zoom": {
+          "type": "string",
+          "default": "2"
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "png"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "PNG-File.",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/map2timeseries": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a map to a time series.",
+    "operationId": "map2timeseriesPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "maptype": {
+          "type": "string",
+          "default": "0"
+         },
+         "classes": {
+          "type": "string",
+          "default": "5"
+         },
+         "classification": {
+          "type": "string",
+          "default": "0"
+         },
+         "zoom": {
+          "type": "string",
+          "default": "2"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "png"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "PNG-File.",
+      "content": {
+       "image/png": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/result": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a result.",
+    "operationId": "resultPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "compress": {
+          "type": "string",
+          "default": "false"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "ResultData-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ResultData"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/resultfile": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a result as a file.",
+    "operationId": "resultfilePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "compress": {
+          "type": "string",
+          "default": "false"
+         },
+         "format": {
+          "type": "string",
+          "default": "datencsv"
+         },
+         "quality": {
+          "type": "string",
+          "default": "off"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "Response-object.",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/table": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a table.",
+    "operationId": "tablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "compress": {
+          "type": "string",
+          "default": "false"
+         },
+         "transpose": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable4": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey4": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable5": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey5": {
+          "type": "string",
+          "default": ""
+         },
+         "job": {
+          "type": "string",
+          "default": "false"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "TableData-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TableData"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/tablefile": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a table as a file.",
+    "operationId": "tablefilePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "compress": {
+          "type": "string",
+          "default": "false"
+         },
+         "transpose": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable4": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey4": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable5": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey5": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "datencsv"
+         },
+         "quality": {
+          "type": "string",
+          "default": "off"
+         },
+         "job": {
+          "type": "string",
+          "default": "false"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "Response-object.",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/timeseries": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a timeseries.",
+    "operationId": "timeseriesPost_1",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "compress": {
+          "type": "string",
+          "default": "false"
+         },
+         "transpose": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkeycode": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkeycode1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkeycode2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkeycode3": {
+          "type": "string",
+          "default": ""
+         },
+         "job": {
+          "type": "string",
+          "default": "false"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "TimeseriesData-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TimeseriesData"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/data/timeseriesfile": {
+   "post": {
+    "tags": [
+     "data"
+    ],
+    "summary": "Service to receive a timeseries as a file.",
+    "operationId": "timeseriesfilePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "compress": {
+          "type": "string",
+          "default": "false"
+         },
+         "transpose": {
+          "type": "string",
+          "default": "false"
+         },
+         "contents": {
+          "type": "string",
+          "default": ""
+         },
+         "startyear": {
+          "type": "string",
+          "default": ""
+         },
+         "endyear": {
+          "type": "string",
+          "default": ""
+         },
+         "timeslices": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalvariable": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkey": {
+          "type": "string",
+          "default": ""
+         },
+         "regionalkeycode": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkeycode1": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkeycode2": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingvariable3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkey3": {
+          "type": "string",
+          "default": ""
+         },
+         "classifyingkeycode3": {
+          "type": "string",
+          "default": ""
+         },
+         "format": {
+          "type": "string",
+          "default": "datencsv"
+         },
+         "job": {
+          "type": "string",
+          "default": "false"
+         },
+         "stand": {
+          "type": "string",
+          "default": "01.01.1970 01:00"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "Response-object.",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "entity": {
+            "type": "object"
+           },
+           "lastModified": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "date": {
+            "type": "string",
+            "format": "date-time"
+           },
+           "headers": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "mediaType": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string"
+             },
+             "subtype": {
+              "type": "string"
+             },
+             "parameters": {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "wildcardType": {
+              "type": "boolean"
+             },
+             "wildcardSubtype": {
+              "type": "boolean"
+             }
+            }
+           },
+           "cookies": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "object",
+             "properties": {
+              "name": {
+               "type": "string"
+              },
+              "value": {
+               "type": "string"
+              },
+              "version": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "path": {
+               "type": "string"
+              },
+              "domain": {
+               "type": "string"
+              },
+              "comment": {
+               "type": "string"
+              },
+              "maxAge": {
+               "type": "integer",
+               "format": "int32"
+              },
+              "expiry": {
+               "type": "string",
+               "format": "date-time"
+              },
+              "secure": {
+               "type": "boolean"
+              },
+              "httpOnly": {
+               "type": "boolean"
+              }
+             }
+            }
+           },
+           "status": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "statusInfo": {
+            "type": "object",
+            "properties": {
+             "family": {
+              "type": "string",
+              "enum": [
+               "INFORMATIONAL",
+               "SUCCESSFUL",
+               "REDIRECTION",
+               "CLIENT_ERROR",
+               "SERVER_ERROR",
+               "OTHER"
+              ]
+             },
+             "reasonPhrase": {
+              "type": "string"
+             },
+             "statusCode": {
+              "type": "integer",
+              "format": "int32"
+             }
+            }
+           },
+           "metadata": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "object"
+             }
+            }
+           },
+           "allowedMethods": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "entityTag": {
+            "type": "object",
+            "properties": {
+             "value": {
+              "type": "string"
+             },
+             "weak": {
+              "type": "boolean"
+             }
+            }
+           },
+           "links": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "params": {
+               "type": "object",
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "uri": {
+               "type": "string",
+               "format": "uri"
+              },
+              "title": {
+               "type": "string"
+              },
+              "rel": {
+               "type": "string"
+              },
+              "rels": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "uriBuilder": {
+               "type": "object"
+              },
+              "type": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "stringHeaders": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "length": {
+            "type": "integer",
+            "format": "int32"
+           },
+           "language": {
+            "type": "object",
+            "properties": {
+             "script": {
+              "type": "string"
+             },
+             "country": {
+              "type": "string"
+             },
+             "variant": {
+              "type": "string"
+             },
+             "extensionKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleAttributes": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "unicodeLocaleKeys": {
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "iso3Language": {
+              "type": "string"
+             },
+             "iso3Country": {
+              "type": "string"
+             },
+             "displayLanguage": {
+              "type": "string"
+             },
+             "displayScript": {
+              "type": "string"
+             },
+             "displayCountry": {
+              "type": "string"
+             },
+             "displayVariant": {
+              "type": "string"
+             },
+             "displayName": {
+              "type": "string"
+             },
+             "language": {
+              "type": "string"
+             }
+            }
+           },
+           "location": {
+            "type": "string",
+            "format": "uri"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/find/find": {
+   "post": {
+    "tags": [
+     "find"
+    ],
+    "summary": "Service to find objects to a search term.",
+    "operationId": "findPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "term": {
+          "type": "string"
+         },
+         "category": {
+          "type": "string",
+          "default": "all"
+         },
+         "pagelength": {
+          "type": "string",
+          "default": "100"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "Findings-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Findings"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/helloworld/logincheck": {
+   "post": {
+    "tags": [
+     "helloworld"
+    ],
+    "summary": "Service to test your account data.",
+    "operationId": "logincheckPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "LoginCheck-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/LoginCheck"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/helloworld/whoami": {
+   "get": {
+    "tags": [
+     "helloworld"
+    ],
+    "summary": "Service to test the connection.",
+    "operationId": "whoami",
+    "parameters": [
+     {
+      "name": "user-agent",
+      "in": "header",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "default": {
+      "description": "HelloWorldInformation-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/HelloWorldInformation"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/metadata/cube": {
+   "post": {
+    "tags": [
+     "metadata"
+    ],
+    "summary": "Service to receive metadata to a cube.",
+    "operationId": "cubePost_1",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "CubeMetadata-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "$ref": "#/components/schemas/CubeMetadata"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/metadata/statistic": {
+   "post": {
+    "tags": [
+     "metadata"
+    ],
+    "summary": "Service to receive metadata to a statistics.",
+    "operationId": "statisticPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "StatisticMetadata-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "$ref": "#/components/schemas/StatisticMetadata"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/metadata/table": {
+   "post": {
+    "tags": [
+     "metadata"
+    ],
+    "summary": "Service to receive metadata to a table.",
+    "operationId": "tablePost_1",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "TableMetadata-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "$ref": "#/components/schemas/TableMetadata"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/metadata/timeseries": {
+   "post": {
+    "tags": [
+     "metadata"
+    ],
+    "summary": "Service to receive metadata to a time series.",
+    "operationId": "timeseriesPost_2",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "TimeseriesMetadata-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "$ref": "#/components/schemas/TimeseriesMetadata"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/metadata/value": {
+   "post": {
+    "tags": [
+     "metadata"
+    ],
+    "summary": "Service to receive metadata to a value.",
+    "operationId": "valuePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "ValueMetadata-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "$ref": "#/components/schemas/ValueMetadata"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/metadata/variable": {
+   "post": {
+    "tags": [
+     "metadata"
+    ],
+    "summary": "Service to receive metadata to a variable.",
+    "operationId": "variablePost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "default": ""
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "VariableMetadata-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "$ref": "#/components/schemas/VariableMetadata"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/profile/password": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Service to change your password.",
+    "operationId": "password",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "password",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "new",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "repeat",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "language",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "default": "de"
+      }
+     }
+    ],
+    "responses": {
+     "default": {
+      "description": "Password-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Password"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Service to change your password.",
+    "operationId": "passwordPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "new": {
+          "type": "string"
+         },
+         "repeat": {
+          "type": "string"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "Password-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Password"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/rest/2020/profile/removeResult": {
+   "get": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Service to delete your results.",
+    "operationId": "removeResult",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "area",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "default": "free"
+      }
+     },
+     {
+      "name": "language",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "default": "de"
+      }
+     }
+    ],
+    "responses": {
+     "default": {
+      "description": "RemoveResult-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RemoveResult"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "profile"
+    ],
+    "summary": "Service to delete your results.",
+    "operationId": "removeResultPost",
+    "parameters": [
+     {
+      "name": "username",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     },
+     {
+      "name": "password",
+      "in": "header",
+      "schema": {
+       "type": "string",
+       "default": "GAST"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "area": {
+          "type": "string",
+          "default": "free"
+         },
+         "language": {
+          "type": "string",
+          "default": "de"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "default": {
+      "description": "RemoveResult-object.",
+      "content": {
+       "application/json; charset=UTF-8": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RemoveResult"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AbstractCatalogueEntry": {
+    "type": "object",
+    "properties": {
+     "Code": {
+      "type": "string"
+     },
+     "Content": {
+      "type": "string"
+     }
+    }
+   },
+   "AbstractParameter": {
+    "type": "object",
+    "properties": {
+     "username": {
+      "type": "string"
+     },
+     "password": {
+      "type": "string"
+     },
+     "language": {
+      "type": "string"
+     }
+    }
+   },
+   "Cubes2StatisticCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Ident": {
+    "type": "object",
+    "properties": {
+     "Service": {
+      "type": "string"
+     },
+     "Method": {
+      "type": "string"
+     }
+    }
+   },
+   "Status": {
+    "type": "object",
+    "properties": {
+     "Code": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "Content": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     }
+    }
+   },
+   "Cubes2VariableCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "CubesCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "JobsCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "ModifiedDataCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "QualitySignsCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "ResultsCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Statistics2VariableCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "StatisticsCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Tables2StatisticCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Tables2VariableCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "TablesCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Term": {
+    "type": "object",
+    "properties": {
+     "Content": {
+      "type": "string"
+     }
+    }
+   },
+   "TermsCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Timeseries2StatisticCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Timeseries2VariableCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "TimeseriesCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Values2VariableCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "ValuesCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Variables2StatisticCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "VariablesCatalogue": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "List": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "AbstractMetadataEntry": {
+    "type": "object",
+    "properties": {
+     "Code": {
+      "type": "string"
+     },
+     "Content": {
+      "type": "string"
+     },
+     "Updated": {
+      "type": "string"
+     }
+    }
+   },
+   "VariableMetadata": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractMetadataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "AbstractDataEntry": {
+    "type": "object",
+    "properties": {
+     "Content": {
+      "type": "string"
+     }
+    }
+   },
+   "Cube": {
+    "type": "object",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     }
+    ]
+   },
+   "CubeData": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Result": {
+    "type": "object",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     }
+    ]
+   },
+   "StructureElement": {
+    "type": "object",
+    "properties": {
+     "Code": {
+      "type": "string"
+     },
+     "Content": {
+      "type": "string"
+     },
+     "Type": {
+      "type": "string"
+     },
+     "Values": {
+      "type": "string"
+     },
+     "Selected": {
+      "type": "string"
+     },
+     "Functions": {
+      "type": "string"
+     },
+     "Structure": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/StructureElement"
+      }
+     },
+     "Updated": {
+      "type": "string"
+     }
+    }
+   },
+   "Table": {
+    "type": "object",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "Structure": {
+        "$ref": "#/components/schemas/TableStructure"
+       }
+      }
+     }
+    ]
+   },
+   "TableStructure": {
+    "type": "object",
+    "properties": {
+     "Head": {
+      "$ref": "#/components/schemas/StructureElement"
+     },
+     "Columns": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/StructureElement"
+      }
+     },
+     "Rows": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/StructureElement"
+      }
+     },
+     "Subtitel": {
+      "$ref": "#/components/schemas/StructureElement"
+     },
+     "Subheading": {
+      "$ref": "#/components/schemas/StructureElement"
+     }
+    }
+   },
+   "Timeseries": {
+    "type": "object",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     }
+    ]
+   },
+   "ResultData": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "TableData": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/Table"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "TimeseriesData": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractDataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Findings": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Cubes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Statistics": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Tables": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Timeseries": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Variables": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     },
+     "Copyright": {
+      "type": "string"
+     },
+     "list": {
+      "type": "array",
+      "writeOnly": true,
+      "items": {
+       "$ref": "#/components/schemas/AbstractCatalogueEntry"
+      }
+     }
+    }
+   },
+   "LoginCheck": {
+    "type": "object",
+    "properties": {
+     "Status": {
+      "type": "string"
+     },
+     "Username": {
+      "type": "string"
+     }
+    }
+   },
+   "HelloWorldInformation": {
+    "type": "object",
+    "properties": {
+     "User-Agent": {
+      "type": "string"
+     }
+    }
+   },
+   "CubeMetadata": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractMetadataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "StatisticMetadata": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractMetadataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "TableMetadata": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractMetadataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "TimeseriesMetadata": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractMetadataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "ValueMetadata": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Object": {
+      "$ref": "#/components/schemas/AbstractMetadataEntry"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "Password": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   },
+   "RemoveResult": {
+    "type": "object",
+    "properties": {
+     "Ident": {
+      "$ref": "#/components/schemas/Ident"
+     },
+     "Status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "Parameter": {
+      "$ref": "#/components/schemas/AbstractParameter"
+     },
+     "Copyright": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}
