@@ -1,0 +1,7 @@
+{% macro run_status(s) -%}
+  {%- if s == 'ok' %}<span class="badge ok">fertig</span>
+  {%- elif s == 'running' %}<span class="badge">läuft</span>
+  {%- elif s == 'cancelled' %}<span class="badge warn">abgebrochen</span>
+  {%- elif s == 'no_data' %}<span class="badge muted">keine Daten</span>
+  {%- else %}<span class="badge err">{{ 'Fehler' if s == 'error' else s }}</span>{% endif -%}
+{%- endmacro %}

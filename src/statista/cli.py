@@ -57,6 +57,10 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--force", action="store_true", help="Auch bereits aktuelle Tabellen neu holen")
     i.add_argument("--dry-run", action="store_true", help="Nur auflisten, nichts speichern")
     i.add_argument("-v", "--verbose", action="store_true")
+
+    w = sub.add_parser("web", help="Weboberfläche starten (gezielte Abrufe, geplante Jobs)")
+    w.add_argument("--host", default="127.0.0.1")
+    w.add_argument("--port", type=int, default=8080)
     return p
 
 
@@ -97,6 +101,11 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.cmd == "ingest":
         return _ingest(args)
+    if args.cmd == "web":
+        from .web.app import main as web_main
+
+        web_main(args.host, args.port)
+        return 0
     try:
         with GenesisClient.from_env(args.db, language=args.language) as client:
             if args.cmd == "whoami":

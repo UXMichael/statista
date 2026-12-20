@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Geplante Jobs{% endblock %}
+{% block content %}
+<h1>Geplante Jobs</h1>
+<div class="card">
+  {% if schedules %}
+  <table><tr><th>Name</th><th>Was</th><th>Zeitplan</th><th>Nächster Lauf</th><th>Zuletzt</th><th></th></tr>
+  {% for s in schedules %}
+  <tr>
+    <td><b>{{ s.name }}</b>{% if not s.enabled %} <span class="badge muted">pausiert</span>{% endif %}</td>
+    <td class="small">
+      {% if s.mode == 'modified' %}Geänderte Tabellen der letzten {{ s.months }} Monate{% if s.selection %}, Auswahl {{ s.selection }}{% endif %}
+      {% elif s.mode == 'tables' %}Feste Tabellen: {{ s.tables | join(', ') }}
+      {% else %}Tabellenkatalog aktualisieren{% endif %}
+      <br><span class="muted">{{ s.databases | join(', ') }}{% if s.params %} · {% for k, v in s.params.items() %}{{ k }}={{ v }} {% endfor %}{% endif %}</span>
+    </td>
+    <td><code>{{ s.cron }}</code></td>
+    <td class="small">{{ scheduler.next_run(s.id) | dt if s.enabled else '–' }}</td>
+    <td class="small">{{ s.last_run_at | dt }}</td>
+    <td class="num" style="white-space:nowrap">
+      <form method="post" action="/jobs/{{ s.id }}/ausfuehren" class="inline"><button class="secondary">Jetzt</button></form>
+      <form method="post" action="/jobs/{{ s.id }}/umschalten" class="inline"><button class="secondary">{{ 'Pausieren' if s.enabled else 'Aktivieren' }}</button></form>
+      <form method="post" action="/jobs/{{ s.id }}/loeschen" class="inline"><button class="danger">Löschen</button></form>
+    </td>
+  </tr>
+  {% endfor %}
+  </table>
+  {% else %}<p class="muted">Noch keine Zeitpläne.</p>{% endif %}
+  <p class="small muted">Zeitzone {{ scheduler.tz }}. Geplante Jobs laufen nacheinander in derselben Warteschlange wie manuelle Abrufe.</p>
+</div>
+
+<form method="post" action="/jobs" class="card">
+  <h2>Neuer Zeitplan</h2>
+  <div class="row">
+    <label>Name<input name="name" placeholder="z.B. Wöchentlicher Import" style="width:260px" required></label>
+    <label>Was<select name="mode">
+      <option value="modified">Geänderte Tabellen importieren</option>
+      <option value="tables">Feste Tabellen abrufen</option>
+      <option value="catalog">Tabellenkatalog aktualisieren</option></select></label>
+  </div>
+  <div class="row">
+    {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" checked> {{ DB_LABELS[d] }}</label>{% endfor %}
+  </div>
+  <div class="row">
+    <label>Wann<select name="cron">{% for c, l in presets %}<option value="{{ c }}">{{ l }}</option>{% endfor %}</select></label>
+    <label>oder eigener Cron-Ausdruck<input name="cron_custom" placeholder="Min Std Tag Monat Wochentag" style="width:220px"></label>
+  </div>
+  <fieldset class="row" style="border:1px solid var(--line);border-radius:8px;padding:10px">
+    <legend class="small muted">Für „Geänderte Tabellen“</legend>
+    <label>Zeitraum (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
+    <label>Nur Statistik/Tabelle<input name="selection" placeholder="z.B. 12411*"></label>
+  </fieldset>
+  <fieldset style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px">
+    <legend class="small muted">Für „Feste Tabellen“</legend>
+    <label class="small muted">Tabellencodes (Komma oder Zeilenumbruch)<textarea name="tables" rows="3" placeholder="12411-0001&#10;61111-0002"></textarea></label>
+    <div class="row" style="margin-top:8px">
+      {% for f in filter_fields %}<label>{{ FILTER_LABELS[f] }}<input name="{{ f }}" style="width:130px"></label>{% endfor %}
+    </div>
+  </fieldset>
+  <button>Zeitplan anlegen</button>
+</form>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_status.html" import run_status %}
+{% block title %}Lauf{% endblock %}
+{% block head %}{% if is_current %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{% block content %}
+<p class="small"><a href="/laeufe">← Verlauf</a></p>
+<h1>Lauf vom {{ run.started_at | dt }} {{ run_status(run.status) }}</h1>
+<div class="card">
+  <p>{{ run.trigger }} · {{ run.databases | join(', ') }}{% if run.since %} · geändert seit {{ run.since.strftime('%d.%m.%Y') }}{% endif %}</p>
+  <p class="small">Geplant {{ run.tables_planned or '–' }} · gespeichert {{ run.ok }} ({{ run.bytes | bytes }}) · übersprungen/keine Daten {{ run.skipped }} · Fehler {{ run.failed }}
+    {% if run.finished_at %} · Ende {{ run.finished_at | dt }}{% endif %}</p>
+  {% if run.error %}<p class="err small">{{ run.error }}</p>{% endif %}
+  {% if is_current %}<form method="post" action="/aufgaben/abbrechen"><button class="danger">Abbrechen</button></form>{% endif %}
+</div>
+<div class="card">
+  <form method="get" class="row"><label>Status<select name="status" onchange="this.form.submit()">
+    {% for v, l in [('','alle'),('ok','gespeichert'),('no_data','keine Daten'),('error','Fehler'),('running','läuft')] %}<option value="{{ v }}" {{ 'selected' if v == status }}>{{ l }}</option>{% endfor %}</select></label></form>
+  {% if rows %}
+  <table><tr><th>Tabelle</th><th>Status</th><th class="num">Größe</th><th>Ablage / Fehler</th></tr>
+  {% for r in rows %}<tr><td><a href="/tabellen/{{ r.database }}/{{ r.table_code }}"><code>{{ r.table_code }}</code></a> <span class="muted small">{{ r.database }}</span></td>
+    <td>{{ run_status(r.status) }}</td><td class="num">{{ r.bytes | bytes if r.bytes else '–' }}</td>
+    <td class="small">{% if r.s3_key %}<a href="/daten/{{ r.id }}/download"><code>{{ r.s3_key }}</code></a>{% else %}<span class="muted">{{ r.error or '' }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Keine Einträge.</p>{% endif %}
+</div>
+{% endblock %}

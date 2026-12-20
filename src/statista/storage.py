@@ -101,10 +101,13 @@ class RawStore:
         content_type: str = "application/octet-stream",
         metadata: dict[str, Any] | None = None,
         retrieved_at: datetime | None = None,
+        variant: str | None = None,
     ) -> StoredObject:
+        """``variant`` unterscheidet gefilterte Abrufe (z.B. nur ein Bundesland) vom Vollabruf."""
         retrieved_at = retrieved_at or datetime.now(timezone.utc)
-        key = raw_key(database, statistic, table, retrieved_at.date(), f"{table}.{extension}")
-        meta_key = key.rsplit("/", 1)[0] + "/_meta.json"
+        stem = f"{table}.{variant}" if variant else table
+        key = raw_key(database, statistic, table, retrieved_at.date(), f"{stem}.{extension}")
+        meta_key = key.rsplit("/", 1)[0] + (f"/_meta.{variant}.json" if variant else "/_meta.json")
         digest = hashlib.sha256(content).hexdigest()
         self.s3.put_object(
             Bucket=self.bucket,
@@ -131,3 +134,7 @@ class RawStore:
             ContentType="application/json",
         )
         return StoredObject(self.bucket, key, meta_key, len(content), digest)
+
+    def get(self, key: str) -> tuple[bytes, str]:
+        obj = self.s3.get_object(Bucket=self.bucket, Key=key)
+        return obj["Body"].read(), obj.get("ContentType", "application/octet-stream")

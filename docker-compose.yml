@@ -1,7 +1,8 @@
 # Rohdaten-Speicher für den GENESIS-Import.
 #
 #   docker compose up -d                       # RustFS + PostgreSQL starten
-#   docker compose run --rm ingest             # geänderte Tabellen der letzten 3 Monate holen
+#   Oberfläche:     http://localhost:8080       (gezielte Abrufe, geplante Jobs, Verlauf)
+#   docker compose run --rm ingest             # geänderte Tabellen der letzten 3 Monate holen (ohne UI)
 #   docker compose run --rm ingest ingest --months 1 --databases regionalstatistik
 #
 # RustFS-Konsole: http://localhost:9001  (Zugang aus .env)
@@ -19,8 +20,8 @@ services:
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY in .env setzen}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "${S3_PORT:-9000}:9000"
-      - "${S3_CONSOLE_PORT:-9001}:9001"
+      - "${BIND_ADDR:-127.0.0.1}:${S3_PORT:-9000}:9000"
+      - "${BIND_ADDR:-127.0.0.1}:${S3_CONSOLE_PORT:-9001}:9001"
     volumes:
       - rustfs-data:/data
     healthcheck:
@@ -37,7 +38,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}
       POSTGRES_DB: ${POSTGRES_DB:-statista}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
@@ -47,15 +48,16 @@ services:
       timeout: 3s
       retries: 20
 
-  ingest:
+  ui:
     build: .
-    profiles: ["ingest"]
+    restart: unless-stopped
     depends_on:
       rustfs:
         condition: service_healthy
       postgres:
         condition: service_healthy
-    environment:
+    environment: &app-env
+      TZ: ${TZ:-Europe/Berlin}
       S3_ENDPOINT_URL: http://rustfs:9000
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
@@ -67,6 +69,24 @@ services:
       REGIONALSTATISTIK_TOKEN: ${REGIONALSTATISTIK_TOKEN:-}
       REGIONALSTATISTIK_USER: ${REGIONALSTATISTIK_USER:-}
       REGIONALSTATISTIK_PWD: ${REGIONALSTATISTIK_PWD:-}
+      # Geplante Importe halten an, wenn auf dem Datenträger von rustfs-data weniger frei ist
+      STATISTA_DISK_CHECK_PATH: /rustfs-data
+      STATISTA_MIN_FREE_GB: ${STATISTA_MIN_FREE_GB:-10}
+    volumes:
+      - rustfs-data:/rustfs-data:ro
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${UI_PORT:-8080}:8080"
+    command: ["web", "--host", "0.0.0.0", "--port", "8080"]
+
+  ingest:
+    build: .
+    profiles: ["ingest"]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment: *app-env
     command: ["ingest", "--months", "3"]
 
 volumes:

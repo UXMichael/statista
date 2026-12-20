@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_status.html" import run_status %}
+{% block title %}Übersicht{% endblock %}
+{% block head %}{% if worker.current %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{% block content %}
+<h1>Übersicht</h1>
+
+<div class="card">
+  <h2>Aktuelle Aufgabe</h2>
+  {% if worker.current %}
+    <p><b>{{ worker.current.describe() }}</b> <span class="muted small">· {{ worker.current.trigger }}</span></p>
+    {% if current_run %}
+      {% set done = current_run.ok + current_run.skipped + current_run.failed %}
+      {% set total = current_run.tables_planned or 0 %}
+      <div class="progress"><div style="width: {{ (100 * done / total) | round(0) if total else 0 }}%"></div></div>
+      <p class="small muted">{{ done }} von {{ total or '?' }} · gespeichert {{ current_run.ok }} ({{ current_run.bytes | bytes }})
+        · übersprungen/keine Daten {{ current_run.skipped }} · Fehler {{ current_run.failed }}
+        · <a href="/laeufe/{{ current_run.id }}">Details</a></p>
+    {% else %}<p class="small muted">Ermittle die Tabellen … (die Kataloganfragen dauern bei Destatis bis zu 20 s)</p>{% endif %}
+    <form method="post" action="/aufgaben/abbrechen" class="inline"><button class="danger">Abbrechen</button></form>
+    <span class="small muted">Die Seite aktualisiert sich alle 10 Sekunden.</span>
+  {% else %}
+    <p class="muted">Gerade läuft nichts.</p>
+  {% endif %}
+  {% if worker.last_error %}<p class="err small">Letzter Fehler: {{ worker.last_error }}</p>{% endif %}
+  {% if worker.pending %}
+    <h2 style="margin-top:16px">Warteschlange</h2>
+    <table>{% for t in worker.pending %}
+      <tr><td>{{ t.describe() }}</td><td class="muted small">{{ t.trigger }}</td>
+          <td class="num"><form method="post" action="/aufgaben/{{ t.id }}/entfernen" class="inline"><button class="secondary">Entfernen</button></form></td></tr>
+    {% endfor %}</table>
+  {% endif %}
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Geänderte Tabellen importieren</h2>
+    <form method="post" action="/import">
+      <div class="row">
+        {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" checked> {{ DB_LABELS[d] }}</label>{% endfor %}
+      </div>
+      <div class="row">
+        <label>Zeitraum (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
+        <label>Nur Statistik/Tabelle (optional)<input name="selection" placeholder="z.B. 12411*"></label>
+        <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="force" value="true"> auch bereits aktuelle neu holen</label>
+      </div>
+      <button>Jetzt starten</button>
+    </form>
+    <p class="small muted">Holt alle Tabellen, deren Statistik im Zeitraum aktualisiert wurde, als ganze Zeitreihe.</p>
+  </div>
+
+  <div class="card">
+    <h2>Speicher</h2>
+    {% if storage %}
+    <table><tr><th>Datenbank</th><th class="num">Tabellen</th><th class="num">Größe</th><th>Zuletzt</th></tr>
+      {% for s in storage %}<tr><td>{{ DB_LABELS.get(s.database, s.database) }}</td><td class="num">{{ s.tables }}</td>
+        <td class="num">{{ s.bytes | bytes }}</td><td class="small">{{ s.last | dt }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="muted">Noch keine Rohdaten gespeichert.</p>{% endif %}
+    {% if free_gb is not none %}<p class="small muted">Freier Speicherplatz: {{ '%.1f' | format(free_gb) }} GB</p>{% endif %}
+    <h2 style="margin-top:16px">Tabellenkatalog</h2>
+    {% if catalog %}
+      <p class="small">{% for c in catalog %}{{ DB_LABELS.get(c.database, c.database) }}: {{ c.tables }} Tabellen (Stand {{ c.refreshed | dt }})<br>{% endfor %}</p>
+    {% else %}<p class="muted small">Noch nicht geladen.</p>{% endif %}
+    <form method="post" action="/katalog/aktualisieren">
+      {% for d in DATABASES %}<input type="hidden" name="databases" value="{{ d }}">{% endfor %}
+      <button class="secondary">Katalog aktualisieren</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Letzte Läufe</h2>
+  {% if runs %}
+  <table><tr><th>Start</th><th>Auslöser</th><th>Status</th><th class="num">Geplant</th><th class="num">Gespeichert</th><th class="num">Fehler</th><th class="num">Größe</th></tr>
+  {% for r in runs %}<tr><td><a href="/laeufe/{{ r.id }}">{{ r.started_at | dt }}</a></td><td class="small">{{ r.trigger }}</td><td>{{ run_status(r.status) }}</td>
+    <td class="num">{{ r.tables_planned or '–' }}</td><td class="num">{{ r.ok }}</td><td class="num">{{ r.failed }}</td><td class="num">{{ r.bytes | bytes }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Noch keine Läufe.</p>{% endif %}
+  {% if schedules %}<p class="small muted">{{ schedules | selectattr('enabled') | list | length }} aktive Zeitpläne · <a href="/jobs">verwalten</a></p>{% endif %}
+</div>
+{% endblock %}

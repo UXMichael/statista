@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_status.html" import run_status %}
+{% block title %}Verlauf{% endblock %}
+{% block content %}
+<h1>Verlauf</h1>
+<div class="card">
+  {% if runs %}
+  <table><tr><th>Start</th><th>Ende</th><th>Auslöser</th><th>Datenbanken</th><th>Status</th><th class="num">Geplant</th><th class="num">Gespeichert</th><th class="num">Übersprungen</th><th class="num">Fehler</th><th class="num">Größe</th></tr>
+  {% for r in runs %}<tr><td><a href="/laeufe/{{ r.id }}">{{ r.started_at | dt }}</a></td><td class="small">{{ r.finished_at | dt }}</td>
+    <td class="small">{{ r.trigger }}</td><td class="small">{{ r.databases | join(', ') }}</td><td>{{ run_status(r.status) }}</td>
+    <td class="num">{{ r.tables_planned or '–' }}</td><td class="num">{{ r.ok }}</td><td class="num">{{ r.skipped }}</td><td class="num">{{ r.failed }}</td><td class="num">{{ r.bytes | bytes }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Noch keine Läufe.</p>{% endif %}
+</div>
+{% endblock %}

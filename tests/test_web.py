@@ -1,0 +1,147 @@
+"""Tests der Oberfläche. Brauchen ein erreichbares PostgreSQL (``STATISTA_TEST_DATABASE_URL``),
+z.B. das aus docker-compose; ohne werden sie übersprungen. Die Tests legen ein eigenes
+Schema-freies Datenbank-Objekt an und räumen danach auf.
+"""
+
+import io
+import os
+import uuid
+import zipfile
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+
+pytest.importorskip("fastapi")
+psycopg = pytest.importorskip("psycopg")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from statista import GenesisClient  # noqa: E402
+from statista.state import FetchLog  # noqa: E402
+from statista.storage import RawStore, S3Settings  # noqa: E402
+from statista.web.app import create_app  # noqa: E402
+from statista.web.worker import Scheduler, Task, Worker, task_from_schedule  # noqa: E402
+
+BASE_DSN = os.environ.get("STATISTA_TEST_DATABASE_URL")
+
+
+def test_task_description_and_schedule_mapping():
+    t = task_from_schedule({"name": "Nacht", "mode": "tables", "databases": ["destatis"],
+                            "tables": ["61111-0001"], "params": {"endyear": "2020"}, "months": None})
+    assert t.kind == "tables" and t.tables == {"destatis": ["61111-0001"]} and t.params == {"endyear": "2020"}
+    assert "1 Tabelle(n)" in t.describe() and t.trigger == "Zeitplan „Nacht“"
+    m = task_from_schedule({"name": "x", "mode": "modified", "databases": ["destatis"], "months": 2,
+                            "selection": "12*", "params": {}})
+    assert m.describe() == "Geänderte Tabellen letzte 2 Monate (destatis, Auswahl 12*)"
+
+
+def test_cron_validation():
+    Scheduler.validate("0 3 * * 1")
+    with pytest.raises(ValueError):
+        Scheduler.validate("jeden Montag")
+
+
+@pytest.fixture()
+def dsn():
+    if not BASE_DSN:
+        pytest.skip("STATISTA_TEST_DATABASE_URL nicht gesetzt")
+    name = f"statista_test_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(BASE_DSN, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {name}")
+    url = BASE_DSN.rsplit("/", 1)[0] + "/" + name
+    yield url
+    with psycopg.connect(BASE_DSN, autocommit=True) as admin:
+        admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+class FakeS3:
+    def __init__(self):
+        self.objects = {}
+
+    def head_bucket(self, Bucket):
+        pass
+
+    def put_object(self, Bucket, Key, Body, ContentType="application/octet-stream", **kw):
+        self.objects[Key] = (Body, ContentType)
+
+    def get_object(self, Bucket, Key):
+        body, ctype = self.objects[Key]
+        return {"Body": io.BytesIO(body), "ContentType": ctype}
+
+
+def zipped(text):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("t.csv", text)
+    return buf.getvalue()
+
+
+def handler(request: httpx.Request):
+    path = request.url.path.split("/rest/2020/")[1]
+    form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+    status = {"Code": 0, "Content": "ok", "Type": "Information"}
+    if path == "catalogue/tables":
+        if form["selection"] == "61*":
+            return httpx.Response(200, json={"Status": status, "List": [
+                {"Code": "61111-0001", "Content": "Verbraucherpreisindex: Deutschland, Jahre", "Time": "1991-2025"}]})
+        return httpx.Response(200, json={"Status": {"Code": 104, "Content": "keine", "Type": "Information"}})
+    if path == "data/tablefile":
+        return httpx.Response(200, content=zipped(f"jahr;wert\n{form.get('endyear', 'alle')};1\n"),
+                              headers={"content-type": "application/zip"})
+    raise AssertionError(path)
+
+
+def test_ui_fetch_catalog_and_schedule(dsn):
+    s3 = FakeS3()
+    state_factory = lambda: FetchLog(dsn)  # noqa: E731
+    store_factory = lambda: RawStore(S3Settings(bucket="raw"), client=s3)  # noqa: E731
+    client_factory = lambda db: GenesisClient.destatis(token="T" * 32, transport=httpx.MockTransport(handler))  # noqa: E731
+    worker = Worker(store_factory, state_factory, client_factory, intervals={"destatis": 0})
+    with state_factory() as st:
+        st.migrate()
+    app = create_app(worker=worker, state_factory=state_factory, store_factory=store_factory,
+                     client_factory=client_factory, start_background=False)
+    web = TestClient(app)
+
+    # Katalog laden (synchron über den Worker) und durchsuchen
+    worker.run_task(Task("catalog", ["destatis"]))
+    page = web.get("/tabellen", params={"q": "Verbraucherpreis", "db": "destatis"})
+    assert page.status_code == 200 and "61111-0001" in page.text
+
+    # Gezielter Abruf mit Filter
+    r = web.post("/abruf", data={"db": "destatis", "codes": "61111-0001", "endyear": "2020"},
+                 follow_redirects=False)
+    assert r.status_code == 303 and len(worker.pending) == 1
+    task = worker.pending.pop()
+    assert task.params == {"endyear": "2020"}
+    worker.run_task(task)
+    key = next(k for k in s3.objects if k.endswith(".zip"))
+    assert key.startswith("destatis/61111/61111-0001/abruf=") and ".ffcsv.zip" in key
+    assert key.split("/")[-1] != "61111-0001.ffcsv.zip"  # gefilterter Abruf als eigene Variante
+
+    data = web.get("/daten")
+    assert "61111-0001" in data.text
+    with state_factory() as st:
+        fetch_id = st.fetches(status="ok")[0]["id"]
+    dl = web.get(f"/daten/{fetch_id}/download")
+    assert dl.status_code == 200 and dl.content == s3.objects[key][0]
+
+    # Zeitplan anlegen, ungültigen ablehnen
+    bad = web.post("/jobs", data={"name": "x", "mode": "modified", "databases": "destatis",
+                                  "cron_custom": "irgendwann"}, follow_redirects=False)
+    assert "Ung%C3%BCltiger" in bad.headers["location"] or "Ungültiger" in bad.headers["location"]
+    ok = web.post("/jobs", data={"name": "Wöchentlich", "mode": "tables", "databases": "destatis",
+                                 "cron": "0 3 * * 1", "tables": "61111-0001\n61111-0002"},
+                  follow_redirects=False)
+    assert ok.status_code == 303
+    with state_factory() as st:
+        (sched,) = st.schedules()
+    assert sched["name"] == "Wöchentlich" and sched["tables"] == ["61111-0001", "61111-0002"]
+    assert web.get("/jobs").status_code == 200
+    web.post(f"/jobs/{sched['id']}/ausfuehren", follow_redirects=False)
+    assert worker.pending[-1].tables == {"destatis": ["61111-0001", "61111-0002"]}
+
+    runs = web.get("/laeufe")
+    assert runs.status_code == 200
+    assert web.get("/").status_code == 200
