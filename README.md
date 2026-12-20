@@ -7,8 +7,11 @@ Python-Client für die GENESIS-Webservices (REST/JSON, Version 2020) von
 | GENESIS-Online (Destatis) | `https://genesis.destatis.de/genesisWS/rest/2020/` |
 | Regionaldatenbank Deutschland | `https://www.regionalstatistik.de/genesisws/rest/2020/` |
 
-Beide Datenbanken laufen auf GENESIS und haben dieselbe API, der Client deckt alle
-45 Methoden aus der offiziellen Anwenderdokumentation (Version 5.1, Juni 2026) ab.
+Beide Datenbanken laufen auf GENESIS und haben dieselbe API. Beide veröffentlichen
+eine OpenAPI-3.0-Spezifikation (`…/rest/2020/GOJsonApi.json`); Kopien davon liegen in
+`src/statista/specs/`, und der Client liest seine 45 Methoden samt erlaubter
+Parameter direkt daraus. Aktualisieren mit `uv run python scripts/update_specs.py`.
+Zusätzlich gilt die Anwenderdokumentation Version 5.1 (Juni 2026).
 Wie dort gefordert, werden alle Methoden per **POST** aufgerufen, die
 Zugangsdaten stehen im **HTTP-Header** (`username`, `password`), alle anderen
 Parameter als `application/x-www-form-urlencoded` im Body.
@@ -25,6 +28,8 @@ Für alle Methoden außer `whoami` ist eine Anmeldung nötig, entweder mit dem
 persönlichen API-Token (nach Login auf der Weboberfläche unter
 „Webservice-Schnittstelle (API)“) oder mit Benutzername und Passwort.
 Aufträge für große Tabellen (`job=true`) gehen nur mit Benutzername/Passwort.
+Der Gastzugang `GAST`/`GAST` besteht zwar `logincheck`, darf aber keine Kataloge
+oder Daten abrufen (Fehler 15). Ohne Anmeldung gehen nur `whoami` und `qualitysigns`.
 
 Der Client liest sie aus Umgebungsvariablen:
 

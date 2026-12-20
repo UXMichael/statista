@@ -12,7 +12,7 @@ from typing import Any, Mapping
 
 import httpx
 
-from .endpoints import ENDPOINTS, FILE_METHODS
+from .endpoints import ENDPOINTS
 from .errors import GenesisAuthError, GenesisError, GenesisJobPending, GenesisNoDataError
 
 #: Bekannte Datenbanken mit GENESIS-Webservice (REST 2020).
@@ -174,19 +174,33 @@ class GenesisClient:
         return str(value)
 
     def request(self, service: str, method: str, **params: Any) -> httpx.Response:
-        """Rohaufruf einer Methode; liefert die ``httpx.Response``."""
-        allowed = ENDPOINTS.get((service, method))
-        if allowed is None:
+        """Rohaufruf einer Methode; liefert die ``httpx.Response``.
+
+        HTTP-Fehler mit JSON-Fehlerobjekt (z.B. 401 bei fehlender Berechtigung)
+        werden als :class:`GenesisError` geworfen.
+        """
+        endpoint = ENDPOINTS.get((service, method))
+        if endpoint is None:
             raise ValueError(f"Unbekannte Methode {service}/{method}")
-        allowed_lc = {a.lower() for a in allowed}
+        allowed_lc = {a.lower() for a in endpoint.params}
         unknown = [k for k in params if k.lower() not in allowed_lc]
         if unknown:
             raise TypeError(f"{service}/{method}: unbekannte Parameter {unknown}")
         form = {k: self._encode(v) for k, v in params.items() if v is not None}
-        if service != "helloworld" or method != "whoami":
+        if "language" in endpoint.params:
             form.setdefault("language", self.language)
-        response = self._http.post(f"{service}/{method}", data=form, headers=self._headers())
-        response.raise_for_status()
+        headers = self._headers() if endpoint.auth else {}
+        if endpoint.http_method == "GET":
+            response = self._http.get(f"{service}/{method}", params=form, headers=headers)
+        else:
+            response = self._http.post(f"{service}/{method}", data=form, headers=headers)
+        if response.is_error:
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            self._check_status(payload)
+            response.raise_for_status()
         return response
 
     def call(self, service: str, method: str, **params: Any) -> dict[str, Any]:
@@ -217,7 +231,11 @@ class GenesisClient:
             return
         status = payload.get("Status")
         if not isinstance(status, Mapping):
-            return  # z.B. whoami / logincheck
+            # Fehler kommen teils ohne "Status"-Hülle: {"Code": 15, "Content": ..., "Type": "ERROR"}
+            if "Code" in payload and "Type" in payload:
+                status = payload
+            else:
+                return  # z.B. whoami / logincheck
         code = int(status.get("Code", 0) or 0)
         content = str(status.get("Content", ""))
         kind = str(status.get("Type", "")).lower()
@@ -232,6 +250,10 @@ class GenesisClient:
             raise GenesisError(code, content, payload)
 
     # --------------------------------------------------------- helloworld/find
+    def qualitysigns(self) -> list[dict[str, Any]]:
+        """Bedeutung der Qualitätskennzeichen (ohne Anmeldung)."""
+        return self.call("catalogue", "qualitysigns").get("List") or []
+
     def whoami(self) -> dict[str, Any]:
         return self.request("helloworld", "whoami").json()
 
@@ -251,7 +273,7 @@ class GenesisClient:
 
         Gibt die ``List`` der Antwort zurück; bei "keine Objekte" eine leere Liste.
         """
-        if "area" in ENDPOINTS[("catalogue", method)]:
+        if "area" in ENDPOINTS[("catalogue", method)].params:
             params.setdefault("area", "all")
         try:
             payload = self.call("catalogue", method, **params)
@@ -346,7 +368,7 @@ class GenesisClient:
         """Wartet, bis ein Auftrag fertig ist, und lädt das Ergebnis."""
         deadline = time.monotonic() + max_wait
         while True:
-            jobs = self.jobs(selection=result_name.split("_")[0] + "*", area="all")
+            jobs = self.jobs(selection=result_name.split("_")[0] + "*")
             done = any(
                 result_name in str(j.get("Content", "")) + str(j.get("Code", ""))
                 and str(j.get("State", "")).lower() in {"fertig", "finished", "done"}

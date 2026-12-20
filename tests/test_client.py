@@ -185,3 +185,34 @@ def test_cli_find(monkeypatch, capsys):
     monkeypatch.setenv("DESTATIS_TOKEN", "abc")
     assert cli_main(["find", "Bevölkerung"]) == 0
     assert json.loads(capsys.readouterr().out)["Tables"][0]["Code"] == "12411-0001"
+
+
+def test_whoami_is_get_without_credentials():
+    def handler(request):
+        assert request.method == "GET"
+        assert "username" not in request.headers
+        return httpx.Response(200, json={"User-Agent": "x"})
+
+    with make_client(handler) as c:
+        assert c.whoami() == {"User-Agent": "x"}
+
+
+def test_http_401_with_flat_error_object_raises_auth_error():
+    def handler(request):
+        return httpx.Response(401, json={"Code": 15, "Content": "Sie sind nicht berechtigt", "Type": "ERROR"})
+
+    with make_client(handler) as c, pytest.raises(GenesisAuthError) as exc:
+        c.tables()
+    assert exc.value.code == 15
+
+
+def test_endpoints_cover_both_specs():
+    from statista.endpoints import endpoints
+
+    for db in ("destatis", "regionalstatistik"):
+        eps = endpoints(db)
+        assert len(eps) == 45
+        assert eps[("data", "tablefile")].http_method == "POST"
+        assert eps[("data", "tablefile")].auth
+        assert {"name", "regionalkey", "format", "job"} <= eps[("data", "tablefile")].params
+        assert not eps[("catalogue", "qualitysigns")].auth

@@ -1,99 +1,67 @@
-"""Katalog aller Methoden der GENESIS-RESTful/JSON-API (Version 2020).
+"""Methoden der GENESIS-RESTful/JSON-API (Version 2020), gelesen aus den
+offiziellen OpenAPI-Spezifikationen (``GOJsonApi.json``) beider Datenbanken.
 
-Quelle: GENESIS-Anwenderdokumentation "Webservice/API", Version 5.1 (01.06.2026).
-Alle Methoden werden per POST aufgerufen; Zugangsdaten stehen im HTTP-Header,
-alle anderen Parameter als ``application/x-www-form-urlencoded`` im Body.
+Die Kopien liegen in ``statista/specs/`` und lassen sich mit
+``python scripts/update_specs.py`` aktualisieren.
 """
 
 from __future__ import annotations
 
-_SELECTION = ("name", "area")
-_FILTERS = (
-    "contents",
-    "startyear",
-    "endyear",
-    "timeslices",
-    "regionalvariable",
-    "regionalkey",
-    *(f"classifying{kind}{i}" for i in range(1, 6) for kind in ("variable", "key")),
-)
-_TS_FILTERS = (
-    *_FILTERS[:6],
-    "regionalcode",
-    *(
-        f"classifying{kind}{i}"
-        for i in range(1, 4)
-        for kind in ("variable", "key", "keycode")
-    ),
-)
-_CHART = ("charttype", "drawpoints", "zoom", "focus", "tops")
-_MAP = ("maptype", "classes", "classification", "zoom")
-_CUBE = ("values", "metadata", "additionals", *_FILTERS[1:6], *_FILTERS[6:12])
-_LIST = ("selection", "area", "pagelength")
-_SORTED = ("searchcriterion", "sortcriterion")
+import json
+from dataclasses import dataclass
+from functools import cache
+from importlib import resources
 
-#: (service, method) -> erlaubte Parameter (ohne username/password/language)
-ENDPOINTS: dict[tuple[str, str], tuple[str, ...]] = {
-    ("helloworld", "whoami"): (),
-    ("helloworld", "logincheck"): (),
-    ("find", "find"): ("term", "category", "pagelength"),
-    # Catalogue
-    ("catalogue", "cubes"): _LIST,
-    ("catalogue", "cubes2statistic"): ("name", *_LIST),
-    ("catalogue", "cubes2variable"): ("name", *_LIST),
-    ("catalogue", "jobs"): (*_LIST, *_SORTED, "type"),
-    ("catalogue", "modifieddata"): ("selection", "type", "date", "pagelength"),
-    ("catalogue", "qualitysigns"): (),
-    ("catalogue", "results"): _LIST,
-    ("catalogue", "statistics"): ("selection", "pagelength", *_SORTED),
-    ("catalogue", "statistics2variable"): ("name", *_LIST, *_SORTED),
-    ("catalogue", "tables"): (*_LIST, *_SORTED),
-    ("catalogue", "tables2statistic"): ("name", *_LIST),
-    ("catalogue", "tables2variable"): ("name", *_LIST),
-    ("catalogue", "terms"): ("selection", "pagelength"),
-    ("catalogue", "timeseries"): _LIST,
-    ("catalogue", "timeseries2statistic"): ("name", *_LIST),
-    ("catalogue", "timeseries2variable"): ("name", *_LIST),
-    ("catalogue", "values"): (*_LIST, *_SORTED),
-    ("catalogue", "values2variable"): ("name", *_LIST, *_SORTED),
-    ("catalogue", "variables"): (*_LIST, *_SORTED, "type"),
-    ("catalogue", "variables2statistic"): ("name", *_LIST, *_SORTED, "type"),
-    # Data
-    ("data", "chart2result"): (*_SELECTION, *_CHART, "format"),
-    ("data", "chart2table"): (*_SELECTION, *_CHART, *_FILTERS[1:12], "format", "stand"),
-    ("data", "chart2timeseries"): (*_SELECTION, *_CHART, *_FILTERS[:12], "format", "stand"),
-    ("data", "cube"): (*_SELECTION, *_CUBE, "stand"),
-    ("data", "cubefile"): (*_SELECTION, *_CUBE, "format", "stand"),
-    ("data", "map2result"): (*_SELECTION, *_MAP, "format"),
-    ("data", "map2table"): (*_SELECTION, *_MAP, *_FILTERS[1:12], "format", "stand"),
-    ("data", "map2timeseries"): (*_SELECTION, *_MAP, *_FILTERS[:12], "format", "stand"),
-    ("data", "result"): (*_SELECTION, "compress"),
-    ("data", "resultfile"): (*_SELECTION, "compress", "format"),
-    ("data", "table"): (
-        *_SELECTION, "structureinformation", "compress", "transpose", *_FILTERS, "job", "stand",
-    ),
-    ("data", "tablefile"): (
-        *_SELECTION, "compress", "transpose", *_FILTERS, "format", "job", "stand",
-    ),
-    ("data", "timeseries"): (
-        *_SELECTION, "compress", "transpose", *_TS_FILTERS, "job", "stand",
-    ),
-    ("data", "timeseriesfile"): (
-        *_SELECTION, "compress", "transpose", *_TS_FILTERS, "format", "job", "stand",
-    ),
-    # Metadata
-    ("metadata", "cube"): _SELECTION,
-    ("metadata", "statistic"): _SELECTION,
-    ("metadata", "table"): _SELECTION,
-    ("metadata", "timeseries"): _SELECTION,
-    ("metadata", "value"): _SELECTION,
-    ("metadata", "variable"): _SELECTION,
-    # Profile
-    ("profile", "password"): ("new", "repeat"),
-    ("profile", "removeResult"): _SELECTION,
-}
+_PREFIX = "/rest/2020/"
+_CREDENTIALS = {"username", "password", "user-agent"}
 
-#: Methoden, die eine Datei (CSV/ZIP/XLSX/PNG …) statt JSON liefern.
-FILE_METHODS = frozenset(
-    m for (s, m) in ENDPOINTS if s == "data" and (m.endswith("file") or m.startswith(("chart2", "map2")))
-)
+
+@dataclass(frozen=True)
+class Endpoint:
+    service: str
+    method: str
+    http_method: str  # "POST" oder "GET"
+    params: frozenset[str]  # Formular-/Query-Parameter ohne Zugangsdaten
+    auth: bool  # benötigt username/password-Header
+
+
+@cache
+def load_spec(database: str) -> dict:
+    text = resources.files("statista.specs").joinpath(f"{database}.json").read_text("utf-8")
+    return json.loads(text)
+
+
+def _endpoints(spec: dict) -> dict[tuple[str, str], Endpoint]:
+    out: dict[tuple[str, str], Endpoint] = {}
+    for path, ops in spec["paths"].items():
+        service, method = path.removeprefix(_PREFIX).split("/", 1)
+        # POST ist der dokumentierte Standard; GET nur, wenn es kein POST gibt
+        http = "post" if "post" in ops else "get"
+        op = ops[http]
+        params = {p["name"] for p in op.get("parameters", []) if p.get("in") == "query"}
+        headers = {p["name"] for p in op.get("parameters", []) if p.get("in") == "header"}
+        body = op.get("requestBody", {}).get("content", {}).get("application/x-www-form-urlencoded", {})
+        params |= set((body.get("schema", {}).get("properties") or {}).keys())
+        out[(service, method)] = Endpoint(
+            service, method, http.upper(), frozenset(params - _CREDENTIALS),
+            auth={"username", "password"} <= headers,
+        )
+    return out
+
+
+@cache
+def endpoints(database: str | None = None) -> dict[tuple[str, str], Endpoint]:
+    """Endpunkte einer Datenbank, ohne Angabe die Vereinigung beider Spezifikationen."""
+    if database:
+        return _endpoints(load_spec(database))
+    merged: dict[tuple[str, str], Endpoint] = {}
+    for db in ("destatis", "regionalstatistik"):
+        for key, ep in _endpoints(load_spec(db)).items():
+            if key in merged:
+                ep = Endpoint(ep.service, ep.method, ep.http_method,
+                              merged[key].params | ep.params, merged[key].auth or ep.auth)
+            merged[key] = ep
+    return merged
+
+
+ENDPOINTS = endpoints()
