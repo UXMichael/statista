@@ -13,11 +13,14 @@ dependencies = [
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.2"]
+storage = ["boto3>=1.35", "psycopg[binary]>=3.2"]
 
 [dependency-groups]
 dev = [
     "pytest>=8",
     "pandas>=2.2",
+    "boto3>=1.35",
+    "psycopg[binary]>=3.2",
 ]
 
 [project.scripts]

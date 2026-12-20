@@ -42,11 +42,61 @@ def _parser() -> argparse.ArgumentParser:
     for opt in ("startyear", "endyear", "timeslices", "regionalvariable", "regionalkey", "contents",
                 "classifyingvariable1", "classifyingkey1", "classifyingvariable2", "classifyingkey2"):
         d.add_argument(f"--{opt}")
+
+    i = sub.add_parser("ingest", help="Geänderte Tabellen als Rohdaten in S3 ablegen (Status in Postgres)")
+    i.add_argument("--databases", default="destatis,regionalstatistik",
+                   help="Kommagetrennt (Standard: beide; --db wird hier ignoriert)")
+    g = i.add_mutually_exclusive_group()
+    g.add_argument("--since", help="Stichtag tt.mm.jjjj oder jjjj-mm-tt")
+    g.add_argument("--months", type=int, default=3, help="Zeitraum in Monaten (Standard 3)")
+    i.add_argument("--selection", default="", help="Filter auf Statistik-/Tabellencode, z.B. 12411*")
+    i.add_argument("--format", default="ffcsv", choices=["ffcsv", "csv", "datencsv", "xlsx"])
+    i.add_argument("--startyear", type=int, default=1900,
+                   help="Ab welchem Jahr (Standard 1900 = ganze Zeitreihe; 0 = Server-Standard, nur jüngste Jahre)")
+    i.add_argument("--limit", type=int, help="Höchstens so viele Tabellen je Datenbank")
+    i.add_argument("--force", action="store_true", help="Auch bereits aktuelle Tabellen neu holen")
+    i.add_argument("--dry-run", action="store_true", help="Nur auflisten, nichts speichern")
+    i.add_argument("-v", "--verbose", action="store_true")
     return p
+
+
+def _ingest(args: argparse.Namespace) -> int:
+    import logging
+    from datetime import date, datetime
+
+    from .ingest import Ingestor, since_from_months
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.since:
+        fmt = "%d.%m.%Y" if "." in args.since else "%Y-%m-%d"
+        since: date = datetime.strptime(args.since, fmt).date()
+    else:
+        since = since_from_months(args.months)
+    databases = [d.strip() for d in args.databases.split(",") if d.strip()]
+    if args.dry_run:
+        store = state = None
+    else:
+        from .state import FetchLog
+        from .storage import RawStore
+        store, state = RawStore(), FetchLog()
+    results = Ingestor(store, state, fmt=args.format, startyear=args.startyear or None).run(  # type: ignore[arg-type]
+        databases, since, selection=args.selection, limit=args.limit,
+        force=args.force, dry_run=args.dry_run)
+    failed = 0
+    for db, st in results.items():
+        print(f"{db}: geplant {st.planned}, gespeichert {st.ok} ({st.bytes / 1e6:.1f} MB), "
+              f"aktuell/übersprungen {st.skipped}, keine Daten {st.no_data}, Fehler {st.failed}",
+              file=sys.stderr)
+        failed += st.failed
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.cmd == "ingest":
+        return _ingest(args)
     try:
         with GenesisClient.from_env(args.db, language=args.language) as client:
             if args.cmd == "whoami":
