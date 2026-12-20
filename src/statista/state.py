@@ -232,6 +232,11 @@ class FetchLog:
         rows = self._rows("SELECT * FROM ingest.fetch_log WHERE id = %s", (fetch_id,))
         return rows[0] if rows else None
 
+    def stored_bytes(self) -> int:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT coalesce(sum(bytes), 0) FROM ingest.fetch_log WHERE status = 'ok'")
+            return int(cur.fetchone()[0])
+
     def storage_summary(self) -> list[dict[str, Any]]:
         return self._rows(
             "SELECT database, count(*) AS tables, coalesce(sum(bytes), 0) AS bytes, max(finished_at) AS last "

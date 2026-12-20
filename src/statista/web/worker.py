@@ -12,6 +12,7 @@ import os
 import queue
 import shutil
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -70,6 +71,12 @@ class Worker:
                  client_factory: Callable[[str], GenesisClient] = GenesisClient.from_env,
                  min_free_gb: float | None = None, intervals: dict[str, float] | None = None) -> None:
         self.intervals = {**DEFAULT_INTERVAL, **(intervals or {})}
+        # Obergrenze für alles, was im Bucket liegt (Summe aller gespeicherten Abrufe).
+        # Unter Docker Desktop sieht der Container den freien Platz von C: nicht, daher diese Grenze.
+        max_gb = os.environ.get("STATISTA_MAX_STORAGE_GB", "20")
+        self.max_storage_gb = float(max_gb) if max_gb else None
+        self._stored_checked = 0.0
+        self._stored_gb = 0.0
         self.store_factory = store_factory
         self.state_factory = state_factory
         self.client_factory = client_factory
@@ -103,8 +110,21 @@ class Worker:
         with self._lock:
             self.pending = [t for t in self.pending if t.id != task_id]
 
+    def stored_gb(self, max_age: float = 20.0) -> float:
+        """Summe aller erfolgreich gespeicherten Abrufe in GB (höchstens alle 20 s neu gelesen)."""
+        if time.monotonic() - self._stored_checked > max_age:
+            with self.state_factory() as state:
+                self._stored_gb = state.stored_bytes() / 1e9
+            self._stored_checked = time.monotonic()
+        return self._stored_gb
+
     def _should_stop(self) -> bool:
         if self._cancel.is_set():
+            return True
+        if self.max_storage_gb and self.stored_gb() >= self.max_storage_gb:
+            self.last_error = (f"Abbruch: Speicher enthält {self._stored_gb:.1f} GB, Obergrenze "
+                               f"{self.max_storage_gb:.0f} GB (STATISTA_MAX_STORAGE_GB)")
+            log.error(self.last_error)
             return True
         free = free_disk_gb()
         if free is not None and free < self.min_free_gb:

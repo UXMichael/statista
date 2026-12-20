@@ -57,6 +57,7 @@
         <td class="num">{{ s.bytes | bytes }}</td><td class="small">{{ s.last | dt }}</td></tr>{% endfor %}
     </table>
     {% else %}<p class="muted">Noch keine Rohdaten gespeichert.</p>{% endif %}
+    {% if max_gb %}<p class="small {{ 'warn' if stored_gb > 0.8 * max_gb else 'muted' }}">Belegt {{ '%.2f' | format(stored_gb) }} GB von höchstens {{ '%.0f' | format(max_gb) }} GB. Importe halten an der Grenze an.</p>{% endif %}
     {% if free_gb is not none %}<p class="small muted">Freier Speicherplatz: {{ '%.1f' | format(free_gb) }} GB</p>{% endif %}
     <h2 style="margin-top:16px">Tabellenkatalog</h2>
     {% if catalog %}
