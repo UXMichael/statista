@@ -76,6 +76,15 @@ uv run statista tables "12411*"
 uv run statista --db regionalstatistik download 12411-01-01-4 --regionalkey "05*" -o bev.zip
 ```
 
+## Bekannte Eigenheiten der Server (Live-Test 20.12.2026)
+
+- `download -o datei.csv` entpackt das von GENESIS gelieferte ZIP; mit `-o datei.zip` bleibt es gepackt.
+- Regionalstatistik: `find` antwortet oft mit HTTP 500 oder ohne Treffer. Tabellen besser über
+  `tables "12411*"` suchen.
+- Destatis: Die Tabellen `12411-0001` ff. sind im Katalog gelistet, liefern aber Fehler 7000
+  („kein Datenquader gefunden“). Andere Tabellen, z.B. `61111-0001`, laden normal.
+- Bei vielen Anfragen kurz hintereinander setzt Regionalstatistik die Verbindung zeitweise zurück.
+
 ## Tests
 
 ```bash
