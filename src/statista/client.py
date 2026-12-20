@@ -72,9 +72,25 @@ class FileResult:
         kwargs.update(read_csv_kwargs)
         return pd.read_csv(io.StringIO(self.text()), **kwargs)
 
-    def save(self, path: str | os.PathLike[str]) -> None:
+    def save(self, path: str | os.PathLike[str], extract: bool | None = None) -> int:
+        """Speichert den Download und gibt die geschriebenen Bytes zurück.
+
+        ``extract=None`` (Standard): ZIP-Archive mit genau einer Datei werden
+        entpackt, außer das Ziel endet auf ``.zip``.
+        """
+        if extract is None:
+            extract = not os.fspath(path).lower().endswith(".zip")
+        data = self.content
+        if extract and self.is_zip:
+            files = self.files()
+            if len(files) != 1:
+                raise ValueError(
+                    f"Download enthält {len(files)} Dateien {sorted(files)}; als .zip speichern"
+                )
+            data = next(iter(files.values()))
         with open(path, "wb") as fh:
-            fh.write(self.content)
+            fh.write(data)
+        return len(data)
 
 
 class GenesisClient:
@@ -194,6 +210,8 @@ class GenesisClient:
         if endpoint.http_method == "GET":
             response = self._http.get(f"{service}/{method}", params=form, headers=headers)
         else:
+            # Ohne charset deuten die GENESIS-Server den Body als Latin-1 (Umlaute kaputt)
+            headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
             response = self._http.post(f"{service}/{method}", data=form, headers=headers)
         if response.is_error:
             try:

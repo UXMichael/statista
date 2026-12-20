@@ -1,4 +1,4 @@
-"""Kommandozeile: ``statista --db regionalstatistik download 12411-01-01-4 -o out.zip``."""
+"""Kommandozeile: ``statista --db regionalstatistik download 12411-01-01-4 -o out.csv``."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+import httpx
 
 from .client import DATABASES, GenesisClient
 from .errors import GenesisError
@@ -62,13 +64,19 @@ def main(argv: list[str] | None = None) -> int:
                            if k not in {"db", "language", "cmd", "name", "output", "format"} and v}
                 result = client.tablefile(args.name, format=args.format, **filters)
                 if args.output:
-                    result.save(args.output)
-                    print(f"{len(result.content)} Bytes nach {args.output} geschrieben", file=sys.stderr)
+                    size = result.save(args.output)
+                    print(f"{size} Bytes nach {args.output} geschrieben", file=sys.stderr)
                 else:
                     sys.stdout.write(result.text())
                 return 0
     except GenesisError as exc:
         print(f"GENESIS-Fehler {exc}", file=sys.stderr)
+        return 1
+    except httpx.HTTPStatusError as exc:
+        print(f"HTTP-Fehler {exc.response.status_code} von {exc.request.url}", file=sys.stderr)
+        return 1
+    except httpx.HTTPError as exc:
+        print(f"Verbindungsfehler: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0

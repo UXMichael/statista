@@ -40,7 +40,7 @@ def test_credentials_in_header_and_params_in_form_body():
     assert seen["url"] == "https://www.regionalstatistik.de/genesisws/rest/2020/catalogue/tables"
     assert seen["headers"]["username"] == "T" * 32
     assert "password" not in seen["headers"]
-    assert seen["headers"]["content-type"] == "application/x-www-form-urlencoded"
+    assert seen["headers"]["content-type"] == "application/x-www-form-urlencoded; charset=UTF-8"
     assert seen["form"] == {"selection": ["12411*"], "pagelength": ["5"], "area": ["all"], "language": ["de"]}
 
 
@@ -223,3 +223,26 @@ def test_from_env_user_pwd_aliases(monkeypatch):
     monkeypatch.setenv("DESTATIS_USER", "u")
     monkeypatch.setenv("DESTATIS_PWD", "p")
     assert GenesisClient.from_env("destatis")._headers() == {"username": "u", "password": "p"}
+
+
+def test_save_unpacks_single_file_zip_unless_target_is_zip(tmp_path):
+    from statista import FileResult
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("t_flat.csv", "a;b\n1;2\n")
+    result = FileResult(buf.getvalue(), "application/zip")
+
+    assert result.save(tmp_path / "t.csv") == 8
+    assert (tmp_path / "t.csv").read_text() == "a;b\n1;2\n"
+    result.save(tmp_path / "t.zip")
+    assert (tmp_path / "t.zip").read_bytes() == buf.getvalue()
+
+
+def test_umlauts_sent_as_utf8():
+    def handler(request):
+        assert parse_qs(request.content.decode("utf-8"))["term"] == ["Bevölkerung"]
+        return httpx.Response(200, json=status(Tables=[]))
+
+    with make_client(handler) as c:
+        c.find("Bevölkerung", "tables")
