@@ -36,6 +36,7 @@ Der Client liest sie aus Umgebungsvariablen:
 ```bash
 DESTATIS_TOKEN=...                 # oder DESTATIS_USERNAME / DESTATIS_PASSWORD
 REGIONALSTATISTIK_TOKEN=...        # oder REGIONALSTATISTIK_USERNAME / _PASSWORD
+# Kurzformen _USER / _PWD werden ebenfalls erkannt
 ```
 
 ## Verwendung in Python

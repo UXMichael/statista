@@ -127,7 +127,8 @@ class GenesisClient:
 
     @classmethod
     def from_env(cls, database: str = "destatis", **kwargs: Any) -> "GenesisClient":
-        """Liest ``<PREFIX>_TOKEN`` oder ``<PREFIX>_USERNAME``/``<PREFIX>_PASSWORD``.
+        """Liest ``<PREFIX>_TOKEN`` oder ``<PREFIX>_USERNAME``/``<PREFIX>_PASSWORD``
+        (alternativ ``<PREFIX>_USER``/``<PREFIX>_PWD``).
 
         ``PREFIX`` ist ``DESTATIS`` bzw. ``REGIONALSTATISTIK``. Optional
         überschreibt ``<PREFIX>_BASE_URL`` die Adresse.
@@ -141,8 +142,8 @@ class GenesisClient:
             {"token": token}
             if token
             else {
-                "username": os.environ.get(f"{prefix}_USERNAME"),
-                "password": os.environ.get(f"{prefix}_PASSWORD"),
+                "username": os.environ.get(f"{prefix}_USERNAME") or os.environ.get(f"{prefix}_USER"),
+                "password": os.environ.get(f"{prefix}_PASSWORD") or os.environ.get(f"{prefix}_PWD"),
             }
         )
         return cls(base_url, **creds, **kwargs)

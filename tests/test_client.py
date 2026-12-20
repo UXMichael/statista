@@ -216,3 +216,10 @@ def test_endpoints_cover_both_specs():
         assert eps[("data", "tablefile")].auth
         assert {"name", "regionalkey", "format", "job"} <= eps[("data", "tablefile")].params
         assert not eps[("catalogue", "qualitysigns")].auth
+
+
+def test_from_env_user_pwd_aliases(monkeypatch):
+    monkeypatch.delenv("DESTATIS_TOKEN", raising=False)
+    monkeypatch.setenv("DESTATIS_USER", "u")
+    monkeypatch.setenv("DESTATIS_PWD", "p")
+    assert GenesisClient.from_env("destatis")._headers() == {"username": "u", "password": "p"}
