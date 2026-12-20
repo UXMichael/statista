@@ -85,6 +85,53 @@ uv run statista --db regionalstatistik download 12411-01-01-4 --regionalkey "05*
   („kein Datenquader gefunden“). Andere Tabellen, z.B. `61111-0001`, laden normal.
 - Bei vielen Anfragen kurz hintereinander setzt Regionalstatistik die Verbindung zeitweise zurück.
 
+## Rohdaten-Speicher (Docker)
+
+`docker-compose.yml` startet einen S3-kompatiblen Objektspeicher (RustFS) und ein
+kleines PostgreSQL. Die API-Antworten landen **unverändert** (so wie GENESIS sie
+liefert, meist ZIP mit Flatfile-CSV) im Bucket `raw`; Postgres hält nur den
+Abrufstatus und dient später als Iceberg-Katalog (eigene DB `iceberg_catalog`).
+
+```bash
+cp .env.example .env               # Passwörter und GENESIS-Zugänge eintragen
+docker compose up -d               # RustFS (S3 :9000, Konsole :9001) + Postgres (:5432)
+docker compose run --rm ingest     # alle in den letzten 3 Monaten aktualisierten Tabellen holen
+docker compose run --rm ingest ingest --months 1 --databases regionalstatistik --selection "12411*"
+docker compose run --rm ingest ingest --dry-run   # nur auflisten
+```
+
+Ohne Docker für den Import geht es auch lokal: `uv sync --extra storage` und
+`uv run statista ingest …` (liest `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`,
+`DATABASE_URL` aus der Umgebung).
+
+**Was „geändert“ heißt:** `catalogue/modifieddata` seit dem Stichtag liefert
+aktualisierte Statistiken und neue Tabellen; jede Statistik wird über
+`tables2statistic` in ihre Tabellen aufgelöst. Jede Tabelle wird mit `startyear=1900`
+geholt, also als ganze Zeitreihe (ohne `startyear` liefert GENESIS nur die
+jüngsten Jahre). Zu große Tabellen laufen als Auftrag und werden am Ende abgeholt.
+
+**Ablage im Bucket `raw`:**
+
+```
+<datenbank>/<statistik>/<tabelle>/abruf=<JJJJ-MM-TT>/<tabelle>.ffcsv.zip
+<datenbank>/<statistik>/<tabelle>/abruf=<JJJJ-MM-TT>/_meta.json   # Quelle, Parameter, SHA-256, Stand
+```
+
+**Abrufstatus** in Postgres, Schema `ingest`: `runs` (ein Eintrag je Lauf),
+`fetch_log` (ein Eintrag je Tabelle mit Status `ok`/`no_data`/`error`, S3-Schlüssel,
+Größe, Hash) und die Sicht `latest_fetch`. Ein erneuter Lauf überspringt Tabellen,
+deren letzter erfolgreicher Abruf nach der letzten Aktualisierung liegt (`--force`
+holt trotzdem neu).
+
+**Schonend für die Server:** Anfragen laufen nacheinander mit Mindestabstand
+(Destatis 1 s, Regionalstatistik 3 s) und bei Verbindungsabbrüchen oder 5xx mit
+Backoff (30 s, 60 s, 120 s …). Die Kataloganfragen dauern bei Destatis teils 20 s.
+
+**Später Iceberg:** Ein Job liest aus `raw/`, bereinigt und schreibt Iceberg-Tabellen
+in einen zweiten Bucket `warehouse`, Katalog in `iceberg_catalog` (z.B. Lakekeeper).
+Weil der Client nur S3 spricht, lässt sich RustFS jederzeit gegen MinIO, Garage oder
+AWS S3 tauschen.
+
 ## Tests
 
 ```bash
