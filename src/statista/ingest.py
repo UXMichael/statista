@@ -20,6 +20,8 @@ Datenbank und exponentiellem Backoff bei Verbindungs- oder 5xx-Fehlern.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -145,15 +147,31 @@ def discover(client: GenesisClient, database: str, since: date, throttle: Thrott
     return sorted(refs.values(), key=lambda r: r.table)
 
 
+class Cancelled(Exception):
+    """Lauf wurde über die Oberfläche abgebrochen."""
+
+
+def _variant(params: dict[str, Any]) -> str | None:
+    """Kurzer Hash für Abrufe mit Filtern, damit sie Vollabrufe nicht überschreiben."""
+    filters = {k: v for k, v in params.items() if k != "startyear" and v not in (None, "")}
+    if not filters:
+        return None
+    raw = json.dumps(filters, sort_keys=True, default=str)
+    return hashlib.sha1(raw.encode()).hexdigest()[:8]
+
+
 def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, base_url: str,
-           extra: dict[str, Any] | None = None):
+           params: dict[str, Any] | None = None):
+    params = params or {}
     ext = f"{fmt}.zip" if result.is_zip else fmt.replace("ffcsv", "ffcsv.csv")
+    variant = _variant({k: v for k, v in params.items() if k not in {"job", "result"}})
     return store.put_raw(
         ref.database, ref.statistic, ref.table, result.content,
         extension=ext, content_type=result.content_type or "application/octet-stream",
+        variant=variant,
         metadata={
             "source": base_url + "data/tablefile",
-            "params": {"name": ref.table, "area": "all", "format": fmt, **(extra or {})},
+            "params": {"name": ref.table, "area": "all", "format": fmt, **params},
             "source_filename": result.filename,
             "source_updated": ref.source_updated.isoformat() if ref.source_updated else None,
             "label": ref.label,
@@ -162,79 +180,135 @@ def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, base_ur
 
 
 class Ingestor:
+    """Holt Tabellen nacheinander und legt sie unverändert in S3 ab.
+
+    ``params`` sind zusätzliche ``data/tablefile``-Parameter (``endyear``,
+    ``regionalkey`` …). ``should_stop`` wird vor jeder Tabelle geprüft; liefert es
+    ``True``, endet der Lauf mit Status ``cancelled``.
+    """
+
     def __init__(self, store: RawStore, state: FetchLog, *, fmt: str = "ffcsv",
-                 job_wait: float = 1800.0, startyear: int | None = 1900, sleep: Callable[[float], None] = time.sleep) -> None:
+                 job_wait: float = 1800.0, startyear: int | None = 1900,
+                 params: dict[str, Any] | None = None, trigger: str = "cli",
+                 should_stop: Callable[[], bool] = lambda: False,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
         self.store = store
         self.state = state
         self.fmt = fmt
         self.job_wait = job_wait
         # Ohne startyear liefert GENESIS nur die jüngsten Jahre; 1900 = gesamte Zeitreihe
         self.params: dict[str, Any] = {"startyear": startyear} if startyear else {}
+        self.params.update({k: v for k, v in (params or {}).items() if v not in (None, "")})
+        self.trigger = trigger
+        self.should_stop = should_stop
         self._sleep = sleep
+        self.run_id: Any = None
+        self._totals = RunStats()
 
-    def run(self, databases: Iterable[str], since: date, *, selection: str = "", limit: int | None = None,
+    def run(self, databases: Iterable[str], since: date | None = None, *, selection: str = "",
+            tables: dict[str, list[str]] | None = None, limit: int | None = None,
             force: bool = False, dry_run: bool = False,
             client_factory: Callable[[str], GenesisClient] = GenesisClient.from_env,
             intervals: dict[str, float] | None = None) -> dict[str, RunStats]:
+        """Entweder geänderte Tabellen seit ``since`` oder gezielt ``tables`` je Datenbank."""
         databases = list(databases)
+        if since is None and not tables:
+            raise ValueError("since oder tables angeben")
         intervals = {**DEFAULT_INTERVAL, **(intervals or {})}
         if not dry_run:
             self.store.ensure_bucket()
             self.state.migrate()
-        run_id = None if dry_run else self.state.start_run(databases, since)
+            self.run_id = self.state.start_run(databases, since, trigger=self.trigger)
         results: dict[str, RunStats] = {}
-        for db in databases:
-            throttle = Throttle(intervals.get(db, 2.0), sleep=self._sleep)
-            with client_factory(db) as client:
-                refs = discover(client, db, since, throttle, selection)
-                if limit:
-                    refs = refs[:limit]
-                stats = RunStats(planned=len(refs))
-                results[db] = stats
-                log.info("%s: %d Tabellen geplant", db, len(refs))
-                if dry_run:
-                    for r in refs:
-                        print(f"{db}\t{r.statistic}\t{r.table}\t{r.source_updated}\t{r.label}")
-                    continue
-                self._fetch_all(client, throttle, run_id, refs, stats, force)
-        if run_id is not None:
-            self.state.update_run(
-                run_id, finished_at=datetime.now(timezone.utc),
-                tables_planned=sum(s.planned for s in results.values()),
-                ok=sum(s.ok for s in results.values()),
-                skipped=sum(s.skipped + s.no_data for s in results.values()),
-                failed=sum(s.failed for s in results.values()),
-            )
+        status, error = "ok", None
+        try:
+            for db in databases:
+                throttle = Throttle(intervals.get(db, 2.0), sleep=self._sleep)
+                with client_factory(db) as client:
+                    if tables is not None:
+                        refs = [TableRef(db, t, t.split("-")[0], None) for t in tables.get(db, [])]
+                    else:
+                        refs = discover(client, db, since, throttle, selection)  # type: ignore[arg-type]
+                        if not dry_run and hasattr(self.state, "upsert_catalog"):
+                            # Nebenbei den Tabellenkatalog der Oberfläche ergänzen
+                            self.state.upsert_catalog(db, [{"Code": r.table, "Content": r.label or None}
+                                                           for r in refs])
+                    if limit:
+                        refs = refs[:limit]
+                    stats = RunStats(planned=len(refs))
+                    results[db] = stats
+                    self._totals.planned += len(refs)
+                    log.info("%s: %d Tabellen geplant", db, len(refs))
+                    if dry_run:
+                        for r in refs:
+                            print(f"{db}\t{r.statistic}\t{r.table}\t{r.source_updated}\t{r.label}")
+                        continue
+                    self._progress()
+                    self._fetch_all(client, throttle, self.run_id, refs, stats, force or tables is not None)
+        except Cancelled:
+            status = "cancelled"
+            log.warning("Lauf abgebrochen")
+        except Exception as exc:
+            status, error = "error", f"{type(exc).__name__}: {exc}"
+            raise
+        finally:
+            if self.run_id is not None:
+                self._progress(finished_at=datetime.now(timezone.utc), status=status, error=error)
         return results
+
+    def _progress(self, **extra: Any) -> None:
+        if self.run_id is None:
+            return
+        t = self._totals
+        self.state.update_run(self.run_id, tables_planned=t.planned, ok=t.ok,
+                              skipped=t.skipped + t.no_data, failed=t.failed, bytes=t.bytes, **extra)
+
+    def _check_stop(self) -> None:
+        if self.should_stop():
+            raise Cancelled()
 
     def _fetch_all(self, client: GenesisClient, throttle: Throttle, run_id: Any,
                    refs: list[TableRef], stats: RunStats, force: bool) -> None:
         pending: list[PendingJob] = []
-        for i, ref in enumerate(refs, 1):
-            if not force and self._is_current(ref):
-                stats.skipped += 1
-                continue
-            fetch_id = self.state.begin(run_id, ref.database, ref.statistic, ref.table, ref.source_updated, self.fmt)
-            try:
-                result = throttle(lambda: client.tablefile(ref.table, format=self.fmt,
-                                                                 wait_for_job=False, **self.params))
-            except GenesisError as exc:
-                if exc.code == JOB_REQUIRED_CODE:
-                    job = self._start_job(client, throttle, ref, fetch_id, stats)
-                    if job:
-                        pending.append(job)
+        try:
+            for i, ref in enumerate(refs, 1):
+                self._check_stop()
+                if not force and self._is_current(ref):
+                    self._count(stats, "skipped")
                     continue
-                self._record_error(fetch_id, ref, exc, stats)
-                continue
-            except httpx.HTTPError as exc:
-                self._record_error(fetch_id, ref, exc, stats)
-                continue
-            self._save(client, ref, fetch_id, result, stats)
-            if i % 25 == 0:
-                log.info("%s: %d/%d (ok %d, übersprungen %d, keine Daten %d, Fehler %d, Aufträge %d)",
-                         ref.database, i, len(refs), stats.ok, stats.skipped, stats.no_data,
-                         stats.failed, len(pending))
-        self._collect_jobs(client, throttle, pending, stats)
+                fetch_id = self.state.begin(run_id, ref.database, ref.statistic, ref.table,
+                                            ref.source_updated, self.fmt)
+                try:
+                    result = throttle(lambda: client.tablefile(ref.table, format=self.fmt,
+                                                               wait_for_job=False, **self.params))
+                except GenesisError as exc:
+                    if exc.code == JOB_REQUIRED_CODE:
+                        job = self._start_job(client, throttle, ref, fetch_id, stats)
+                        if job:
+                            pending.append(job)
+                        continue
+                    self._record_error(fetch_id, ref, exc, stats)
+                    continue
+                except httpx.HTTPError as exc:
+                    self._record_error(fetch_id, ref, exc, stats)
+                    continue
+                self._save(client, ref, fetch_id, result, stats)
+                if i % 25 == 0:
+                    log.info("%s: %d/%d (ok %d, übersprungen %d, keine Daten %d, Fehler %d, Aufträge %d)",
+                             ref.database, i, len(refs), stats.ok, stats.skipped, stats.no_data,
+                             stats.failed, len(pending))
+            self._collect_jobs(client, throttle, pending, stats)
+        except Cancelled:
+            for job in pending:
+                self.state.finish(job.fetch_id, "error", error="abgebrochen")
+            raise
+
+    def _count(self, stats: RunStats, field_name: str, size: int = 0) -> None:
+        setattr(stats, field_name, getattr(stats, field_name) + 1)
+        setattr(self._totals, field_name, getattr(self._totals, field_name) + 1)
+        stats.bytes += size
+        self._totals.bytes += size
+        self._progress()
 
     def _is_current(self, ref: TableRef) -> bool:
         last = self.state.last_ok(ref.database, ref.table)
@@ -246,19 +320,18 @@ class Ingestor:
               stats: RunStats, extra: dict[str, Any] | None = None) -> None:
         obj = _store(self.store, ref, result, self.fmt, client.base_url, {**self.params, **(extra or {})})
         self.state.finish(fetch_id, "ok", bucket=obj.bucket, key=obj.key, size=obj.size, sha256=obj.sha256)
-        stats.ok += 1
-        stats.bytes += obj.size
+        self._count(stats, "ok", obj.size)
         log.debug("%s %s -> %s (%d B)", ref.database, ref.table, obj.key, obj.size)
 
     def _record_error(self, fetch_id: int, ref: TableRef, exc: Exception, stats: RunStats) -> None:
         code = getattr(exc, "code", None)
         if isinstance(exc, GenesisNoDataError) or code in NO_DATA_CODES:
             self.state.finish(fetch_id, "no_data", error=str(exc))
-            stats.no_data += 1
+            self._count(stats, "no_data")
             return
         self.state.finish(fetch_id, "error", error=f"{type(exc).__name__}: {exc}")
-        stats.failed += 1
         stats.failures.append(f"{ref.table}: {exc}")
+        self._count(stats, "failed")
         log.warning("%s %s: %s", ref.database, ref.table, exc)
 
     def _start_job(self, client: GenesisClient, throttle: Throttle, ref: TableRef, fetch_id: int,
@@ -284,6 +357,7 @@ class Ingestor:
         while open_jobs:
             still_open = []
             for job in open_jobs:
+                self._check_stop()
                 try:
                     result = throttle(lambda: client.resultfile(job.result_name, format=self.fmt))
                 except (GenesisError, httpx.HTTPError) as exc:
@@ -292,11 +366,14 @@ class Ingestor:
                     else:
                         still_open.append(job)
                     continue
+                pending.remove(job)
                 self._save(client, job.ref, job.fetch_id, result, stats, {"job": True, "result": job.result_name})
             open_jobs = still_open
             if open_jobs:
                 log.info("%d Aufträge noch nicht fertig, warte …", len(open_jobs))
-                self._sleep(30)
+                for _ in range(6):
+                    self._check_stop()
+                    self._sleep(5)
 
 
 def since_from_months(months: int, today: date | None = None) -> date:

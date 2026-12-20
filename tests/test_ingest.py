@@ -48,7 +48,7 @@ class FakeLog:
     def migrate(self):
         pass
 
-    def start_run(self, databases, since):
+    def start_run(self, databases, since, trigger="cli"):
         self.runs["r"] = {}
         return "r"
 

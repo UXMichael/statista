@@ -85,6 +85,30 @@ uv run statista --db regionalstatistik download 12411-01-01-4 --regionalkey "05*
   („kein Datenquader gefunden“). Andere Tabellen, z.B. `61111-0001`, laden normal.
 - Bei vielen Anfragen kurz hintereinander setzt Regionalstatistik die Verbindung zeitweise zurück.
 
+## Oberfläche (Docker)
+
+`docker compose up -d` startet zusätzlich zu Speicher und Datenbank die Oberfläche unter
+**http://localhost:8080** (Dienst `ui`). Alle Ports sind nur vom eigenen Rechner aus
+erreichbar (`BIND_ADDR=127.0.0.1`); die Oberfläche hat keine Anmeldung.
+
+- **Tabellen abrufen:** Suche im zwischengespeicherten Tabellenkatalog (Code wie `12411*`
+  oder Stichwort), Detailseite mit Metadaten, Abruf einzelner oder mehrerer Tabellen mit
+  Filtern (Jahre, Regionalschlüssel, Merkmale). Gefilterte Abrufe werden als eigene Variante
+  abgelegt (`<tabelle>.<hash>.ffcsv.zip`) und überschreiben den Vollabruf nicht.
+- **Tabellenkatalog:** wird über „Katalog aktualisieren“ (oder einen Zeitplan) in Postgres
+  (`ingest.catalog`) geladen, weil die Kataloganfragen bei beiden Servern Minuten dauern.
+  Importe ergänzen ihn nebenbei. Ohne Katalog geht eine Live-Suche nach Codes.
+- **Geplante Jobs:** Cron-Zeitpläne (Zeitzone `TZ`, Standard Europe/Berlin) für
+  „geänderte Tabellen der letzten n Monate“, „feste Tabellen“ oder „Katalog aktualisieren“.
+  Pausieren, sofort ausführen, löschen.
+- **Übersicht / Verlauf:** laufende Aufgabe mit Fortschritt und Abbrechen-Knopf,
+  Warteschlange, Läufe mit allen Tabellen, gespeicherte Daten mit Download.
+
+Alle Aufgaben laufen nacheinander in einer Warteschlange, damit die GENESIS-Server nie
+parallel belastet werden. Ein Lauf hält an, wenn auf dem Datenträger des RustFS-Volumes
+weniger als `STATISTA_MIN_FREE_GB` (Standard 10) frei ist. Unter Docker Desktop ist das
+der Platz der Docker-VM, nicht direkt der von Laufwerk C:.
+
 ## Rohdaten-Speicher (Docker)
 
 `docker-compose.yml` startet einen S3-kompatiblen Objektspeicher (RustFS) und ein
@@ -94,7 +118,7 @@ Abrufstatus und dient später als Iceberg-Katalog (eigene DB `iceberg_catalog`).
 
 ```bash
 cp .env.example .env               # Passwörter und GENESIS-Zugänge eintragen
-docker compose up -d               # RustFS (S3 :9000, Konsole :9001) + Postgres (:5432)
+docker compose up -d               # RustFS (S3 :9000, Konsole :9001), Postgres (:5432), Oberfläche (:8080)
 docker compose run --rm ingest     # alle in den letzten 3 Monaten aktualisierten Tabellen holen
 docker compose run --rm ingest ingest --months 1 --databases regionalstatistik --selection "12411*"
 docker compose run --rm ingest ingest --dry-run   # nur auflisten

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_status.html" import run_status %}
+{% block title %}Gespeicherte Daten{% endblock %}
+{% block content %}
+<h1>Gespeicherte Daten</h1>
+<div class="card">
+  <form method="get" class="row">
+    <label>Tabelle<input name="q" value="{{ q }}" placeholder="z.B. 12411*"></label>
+    <label>Datenbank<select name="db"><option value="">beide</option>
+      {% for d in DATABASES %}<option value="{{ d }}" {{ 'selected' if d == db }}>{{ DB_LABELS[d] }}</option>{% endfor %}</select></label>
+    <label>Status<select name="status">
+      {% for v, l in [('ok','gespeichert'),('no_data','keine Daten'),('error','Fehler'),('','alle')] %}<option value="{{ v }}" {{ 'selected' if v == status }}>{{ l }}</option>{% endfor %}</select></label>
+    <button>Filtern</button>
+  </form>
+  <p class="small muted">{% for s in summary %}{{ DB_LABELS.get(s.database, s.database) }}: {{ s.tables }} Tabellen, {{ s.bytes | bytes }}. {% endfor %}
+    Rohdaten liegen im Bucket <code>raw</code> (RustFS-Konsole: Port 9001).</p>
+</div>
+<div class="card">
+  {% if rows %}
+  <table><tr><th>Abgerufen</th><th>Datenbank</th><th>Tabelle</th><th>Status</th><th class="num">Größe</th><th></th></tr>
+  {% for r in rows %}<tr><td class="small">{{ r.finished_at | dt }}</td><td class="small">{{ r.database }}</td>
+    <td><a href="/tabellen/{{ r.database }}/{{ r.table_code }}"><code>{{ r.table_code }}</code></a></td>
+    <td>{{ run_status(r.status) }}</td><td class="num">{{ r.bytes | bytes if r.bytes else '–' }}</td>
+    <td class="small">{% if r.s3_key %}<a href="/daten/{{ r.id }}/download">Download</a>{% else %}<span class="muted">{{ (r.error or '')[:120] }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Keine Einträge.</p>{% endif %}
+</div>
+{% endblock %}

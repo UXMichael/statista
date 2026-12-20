@@ -1,8 +1,14 @@
 """Abrufstatus in PostgreSQL: welche Tabelle wurde wann geholt und wo liegt sie.
 
-Das Schema ``ingest`` legt ``docker/postgres/init.sql`` an; :meth:`FetchLog.migrate`
-erzeugt es zur Sicherheit ebenfalls (idempotent). Rohdaten selbst liegen nie in
-Postgres, nur Verweise auf den Objektspeicher.
+Schema ``ingest``:
+
+- ``runs``       ein Eintrag je Lauf (CLI, Oberfläche oder Zeitplan)
+- ``fetch_log``  ein Eintrag je Tabellenabruf mit S3-Schlüssel
+- ``schedules``  geplante Importe für die Oberfläche
+- ``catalog``    zwischengespeicherter Tabellenkatalog beider Datenbanken
+
+:meth:`FetchLog.migrate` legt alles idempotent an und ergänzt neue Spalten in
+bestehenden Datenbanken. Rohdaten selbst liegen nie in Postgres.
 """
 
 from __future__ import annotations
@@ -10,7 +16,7 @@ from __future__ import annotations
 import os
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Iterable
 
 SCHEMA_SQL = """
 CREATE SCHEMA IF NOT EXISTS ingest;
@@ -26,7 +32,6 @@ CREATE TABLE IF NOT EXISTS ingest.runs (
     skipped        integer NOT NULL DEFAULT 0,
     failed         integer NOT NULL DEFAULT 0
 );
-
 CREATE TABLE IF NOT EXISTS ingest.fetch_log (
     id              bigserial PRIMARY KEY,
     run_id          uuid REFERENCES ingest.runs(id),
@@ -47,12 +52,55 @@ CREATE TABLE IF NOT EXISTS ingest.fetch_log (
 
 CREATE INDEX IF NOT EXISTS fetch_log_table_idx
     ON ingest.fetch_log (database, table_code, finished_at DESC);
+CREATE INDEX IF NOT EXISTS fetch_log_run_idx ON ingest.fetch_log (run_id);
+
+ALTER TABLE ingest.runs ADD COLUMN IF NOT EXISTS status  text;
+-- Läufe aus der Zeit vor der Statusspalte: fertig, wenn sie ein Ende haben
+UPDATE ingest.runs SET status = CASE WHEN finished_at IS NULL THEN 'cancelled' ELSE 'ok' END
+    WHERE status IS NULL;
+ALTER TABLE ingest.runs ALTER COLUMN status SET DEFAULT 'running';
+ALTER TABLE ingest.runs ALTER COLUMN status SET NOT NULL;
+ALTER TABLE ingest.runs ADD COLUMN IF NOT EXISTS trigger text NOT NULL DEFAULT 'cli';
+ALTER TABLE ingest.runs ADD COLUMN IF NOT EXISTS bytes   bigint;
+UPDATE ingest.runs r SET bytes = coalesce((SELECT sum(f.bytes) FROM ingest.fetch_log f
+    WHERE f.run_id = r.id AND f.status = 'ok'), 0) WHERE r.bytes IS NULL;
+ALTER TABLE ingest.runs ALTER COLUMN bytes SET DEFAULT 0;
+ALTER TABLE ingest.runs ALTER COLUMN bytes SET NOT NULL;
+ALTER TABLE ingest.runs ADD COLUMN IF NOT EXISTS error   text;
+
 
 CREATE OR REPLACE VIEW ingest.latest_fetch AS
 SELECT DISTINCT ON (database, table_code) *
 FROM ingest.fetch_log
 WHERE status = 'ok'
 ORDER BY database, table_code, finished_at DESC;
+
+CREATE TABLE IF NOT EXISTS ingest.schedules (
+    id          serial PRIMARY KEY,
+    name        text NOT NULL,
+    cron        text NOT NULL,
+    mode        text NOT NULL CHECK (mode IN ('modified', 'tables', 'catalog')),
+    databases   text[] NOT NULL,
+    months      integer,
+    selection   text NOT NULL DEFAULT '',
+    tables      text[] NOT NULL DEFAULT '{}',
+    params      jsonb NOT NULL DEFAULT '{}',
+    enabled     boolean NOT NULL DEFAULT true,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    last_run_at timestamptz,
+    last_run_id uuid
+);
+
+CREATE TABLE IF NOT EXISTS ingest.catalog (
+    database    text NOT NULL,
+    code        text NOT NULL,
+    content     text,
+    time_range  text,
+    refreshed_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (database, code)
+);
+CREATE INDEX IF NOT EXISTS catalog_search_idx ON ingest.catalog
+    USING gin (to_tsvector('german', coalesce(content, '')));
 """
 
 
@@ -82,28 +130,57 @@ class FetchLog:
     def close(self) -> None:
         self.conn.close()
 
+    def __enter__(self) -> "FetchLog":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
     def migrate(self) -> None:
         with self.conn.cursor() as cur:
             cur.execute(SCHEMA_SQL)
 
+    def _rows(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
+        with self.conn.cursor() as cur:
+            cur.execute(sql, tuple(params))
+            if cur.description is None:
+                return []
+            cols = [c.name for c in cur.description]
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
+
     # ------------------------------------------------------------------ runs
-    def start_run(self, databases: list[str], since: date | None) -> uuid.UUID:
+    def start_run(self, databases: list[str], since: date | None, trigger: str = "cli") -> uuid.UUID:
         run_id = uuid.uuid4()
         with self.conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO ingest.runs (id, since, databases) VALUES (%s, %s, %s)",
-                (run_id, since, databases),
+                "INSERT INTO ingest.runs (id, since, databases, trigger) VALUES (%s, %s, %s, %s)",
+                (run_id, since, databases, trigger),
             )
         return run_id
 
     def update_run(self, run_id: uuid.UUID, **fields: Any) -> None:
-        allowed = {"tables_planned", "ok", "skipped", "failed", "finished_at"}
+        allowed = {"tables_planned", "ok", "skipped", "failed", "finished_at", "status", "bytes", "error"}
         cols = [k for k in fields if k in allowed]
         if not cols:
             return
         sets = ", ".join(f"{c} = %s" for c in cols)
         with self.conn.cursor() as cur:
             cur.execute(f"UPDATE ingest.runs SET {sets} WHERE id = %s", [fields[c] for c in cols] + [run_id])
+
+    def runs(self, limit: int = 50) -> list[dict[str, Any]]:
+        return self._rows("SELECT * FROM ingest.runs ORDER BY started_at DESC LIMIT %s", (limit,))
+
+    def run(self, run_id: str) -> dict[str, Any] | None:
+        rows = self._rows("SELECT * FROM ingest.runs WHERE id = %s", (run_id,))
+        return rows[0] if rows else None
+
+    def mark_orphaned_runs(self) -> None:
+        """Beim Start: Läufe, die beim letzten Beenden noch liefen, als abgebrochen markieren."""
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE ingest.fetch_log SET status = 'error', error = 'abgebrochen', "
+                        "finished_at = now() WHERE status = 'running'")
+            cur.execute("UPDATE ingest.runs SET status = 'cancelled', finished_at = now() "
+                        "WHERE status = 'running'")
 
     # --------------------------------------------------------------- fetches
     def last_ok(self, database: str, table: str) -> datetime | None:
@@ -134,3 +211,93 @@ class FetchLog:
                 "s3_key = %s, bytes = %s, sha256 = %s, error = %s WHERE id = %s",
                 (status, bucket, key, size, sha256, error and error[:2000], fetch_id),
             )
+
+    def fetches(self, *, run_id: str | None = None, database: str | None = None, table: str | None = None,
+                status: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+        where, params = [], []
+        for col, val in (("run_id", run_id), ("database", database), ("status", status)):
+            if val:
+                where.append(f"{col} = %s")
+                params.append(val)
+        if table:
+            where.append("table_code ILIKE %s")
+            params.append(table.replace("*", "%") + ("" if "*" in table else "%"))
+        sql = "SELECT * FROM ingest.fetch_log"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY id DESC LIMIT %s"
+        return self._rows(sql, params + [limit])
+
+    def fetch(self, fetch_id: int) -> dict[str, Any] | None:
+        rows = self._rows("SELECT * FROM ingest.fetch_log WHERE id = %s", (fetch_id,))
+        return rows[0] if rows else None
+
+    def storage_summary(self) -> list[dict[str, Any]]:
+        return self._rows(
+            "SELECT database, count(*) AS tables, coalesce(sum(bytes), 0) AS bytes, max(finished_at) AS last "
+            "FROM ingest.latest_fetch GROUP BY database ORDER BY database")
+
+    # ------------------------------------------------------------- schedules
+    def schedules(self) -> list[dict[str, Any]]:
+        return self._rows("SELECT * FROM ingest.schedules ORDER BY id")
+
+    def schedule(self, schedule_id: int) -> dict[str, Any] | None:
+        rows = self._rows("SELECT * FROM ingest.schedules WHERE id = %s", (schedule_id,))
+        return rows[0] if rows else None
+
+    def add_schedule(self, *, name: str, cron: str, mode: str, databases: list[str], months: int | None,
+                     selection: str = "", tables: list[str] | None = None,
+                     params: dict[str, Any] | None = None, enabled: bool = True) -> int:
+        import json
+
+        rows = self._rows(
+            "INSERT INTO ingest.schedules (name, cron, mode, databases, months, selection, tables, params, enabled) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s) RETURNING id",
+            (name, cron, mode, databases, months, selection, tables or [], json.dumps(params or {}), enabled))
+        return rows[0]["id"]
+
+    def set_schedule_enabled(self, schedule_id: int, enabled: bool) -> None:
+        self._rows("UPDATE ingest.schedules SET enabled = %s WHERE id = %s", (enabled, schedule_id))
+
+    def delete_schedule(self, schedule_id: int) -> None:
+        self._rows("DELETE FROM ingest.schedules WHERE id = %s", (schedule_id,))
+
+    def schedule_ran(self, schedule_id: int, run_id: Any) -> None:
+        self._rows("UPDATE ingest.schedules SET last_run_at = now(), last_run_id = %s WHERE id = %s",
+                   (run_id, schedule_id))
+
+    # --------------------------------------------------------------- catalog
+    def upsert_catalog(self, database: str, items: list[dict[str, Any]]) -> int:
+        with self.conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO ingest.catalog (database, code, content, time_range, refreshed_at) "
+                "VALUES (%s, %s, %s, %s, now()) ON CONFLICT (database, code) DO UPDATE SET "
+                "content = coalesce(EXCLUDED.content, ingest.catalog.content), "
+                "time_range = coalesce(EXCLUDED.time_range, ingest.catalog.time_range), refreshed_at = now()",
+                [(database, str(i.get("Code")), i.get("Content"), i.get("Time")) for i in items if i and i.get("Code")],
+            )
+        return len(items)
+
+    def search_catalog(self, database: str | None, query: str, limit: int = 200) -> list[dict[str, Any]]:
+        params: list[Any] = []
+        sql = ("SELECT c.*, f.finished_at AS last_fetch, f.id AS last_fetch_id "
+               "FROM ingest.catalog c LEFT JOIN ingest.latest_fetch f "
+               "ON f.database = c.database AND f.table_code = c.code WHERE true")
+        if database:
+            sql += " AND c.database = %s"
+            params.append(database)
+        q = query.strip()
+        if q:
+            if any(ch.isdigit() for ch in q.split()[0]) or "*" in q:
+                sql += " AND c.code ILIKE %s"
+                params.append(q.replace("*", "%") + ("" if "*" in q else "%"))
+            else:
+                sql += " AND (c.content ILIKE %s OR to_tsvector('german', coalesce(c.content, '')) " \
+                       "@@ plainto_tsquery('german', %s))"
+                params += [f"%{q}%", q]
+        sql += " ORDER BY c.database, c.code LIMIT %s"
+        return self._rows(sql, params + [limit])
+
+    def catalog_stats(self) -> list[dict[str, Any]]:
+        return self._rows("SELECT database, count(*) AS tables, max(refreshed_at) AS refreshed "
+                          "FROM ingest.catalog GROUP BY database ORDER BY database")
