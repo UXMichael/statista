@@ -158,7 +158,8 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
                           current_run=state.run(str(run_id)) if run_id else None,
                           runs=state.runs(10), storage=state.storage_summary(),
                           catalog=state.catalog_stats(), schedules=state.schedules(),
-                          scheduler=scheduler, free_gb=free_disk_gb())
+                          scheduler=scheduler, free_gb=free_disk_gb(),
+                          stored_gb=worker.stored_gb(max_age=0), max_gb=worker.max_storage_gb)
 
     @app.post("/aufgaben/abbrechen")
     def cancel():

@@ -72,6 +72,8 @@ services:
       # Geplante Importe halten an, wenn auf dem Datenträger von rustfs-data weniger frei ist
       STATISTA_DISK_CHECK_PATH: /rustfs-data
       STATISTA_MIN_FREE_GB: ${STATISTA_MIN_FREE_GB:-10}
+      # Obergrenze für den gesamten Rohdaten-Speicher (Docker Desktop meldet den Platz von C: nicht)
+      STATISTA_MAX_STORAGE_GB: ${STATISTA_MAX_STORAGE_GB:-20}
     volumes:
       - rustfs-data:/rustfs-data:ro
     ports:

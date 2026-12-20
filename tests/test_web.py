@@ -160,3 +160,21 @@ def test_structure_variables_lists_all_merkmale_with_position():
     got = [(v["code"], v["position"]) for v in _structure_variables(meta)]
     assert got == [("DINSG", "Kopf"), ("PREIS1", "Kopf"), ("JAHR", "Spalte"), ("MONAT", "Spalte"),
                    ("CC13A5", "Zeile")]
+
+
+def test_worker_stops_at_storage_limit(monkeypatch):
+    class State:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def stored_bytes(self):
+            return 21_000_000_000
+
+    monkeypatch.setenv("STATISTA_MAX_STORAGE_GB", "20")
+    w = Worker(state_factory=State)
+    assert w._should_stop() and "Obergrenze 20 GB" in w.last_error
+    monkeypatch.setenv("STATISTA_MAX_STORAGE_GB", "50")
+    assert not Worker(state_factory=State)._should_stop()

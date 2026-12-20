@@ -107,7 +107,8 @@ erreichbar (`BIND_ADDR=127.0.0.1`); die Oberfläche hat keine Anmeldung.
 Alle Aufgaben laufen nacheinander in einer Warteschlange, damit die GENESIS-Server nie
 parallel belastet werden. Ein Lauf hält an, wenn auf dem Datenträger des RustFS-Volumes
 weniger als `STATISTA_MIN_FREE_GB` (Standard 10) frei ist. Unter Docker Desktop ist das
-der Platz der Docker-VM, nicht direkt der von Laufwerk C:.
+der Platz der Docker-VM, nicht der von Laufwerk C:. Deshalb gibt es zusätzlich eine
+Obergrenze für den gesamten Rohdaten-Speicher, `STATISTA_MAX_STORAGE_GB` (Standard 20 GB).
 
 ## Rohdaten-Speicher (Docker)
 
