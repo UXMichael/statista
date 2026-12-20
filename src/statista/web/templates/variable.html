@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+{% block content %}
+<p class="small">{% if table %}<a href="/tabellen/{{ db }}/{{ table }}">← Tabelle {{ table }}</a>{% else %}<a href="/tabellen">← Tabellen</a>{% endif %}</p>
+<h1>Merkmal <code>{{ code }}</code></h1>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+<div class="card">
+  <h2>{{ info.Content or code }}</h2>
+  <p class="small">{% set k = VARIABLE_KINDS.get(info.Type) %}{% if k %}<span class="badge {{ k[1] }}">{{ k[0] }}</span> <span class="muted">{{ k[2] }}</span>{% elif info.Type %}{{ info.Type }}{% endif %}</p>
+  {% if info.Information %}<div class="prose small">{{ info.Information }}</div>{% endif %}
+</div>
+<div class="card">
+  <h2>{{ values | length }} Ausprägungen</h2>
+  {% if values %}
+  <table><tr><th>Code</th><th>Bezeichnung</th></tr>
+    {% for v in values %}<tr><td><code>{{ v.Code }}</code></td><td>{{ v.Content }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Keine Ausprägungen geliefert.</p>{% endif %}
+</div>
+{% endblock %}

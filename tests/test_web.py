@@ -145,3 +145,18 @@ def test_ui_fetch_catalog_and_schedule(dsn):
     runs = web.get("/laeufe")
     assert runs.status_code == 200
     assert web.get("/").status_code == 200
+
+
+def test_structure_variables_lists_all_merkmale_with_position():
+    from statista.web.app import _structure_variables
+
+    meta = {"Structure": {
+        "Head": {"Code": "61111", "Type": "Statistik", "Structure": [
+            {"Code": "DINSG", "Content": "Deutschland", "Type": "Merkmal", "Values": "1",
+             "Structure": [{"Code": "PREIS1", "Content": "VPI", "Type": "Merkmal", "Values": "-1"}]}]},
+        "Columns": [{"Code": "JAHR", "Content": "Jahr", "Type": "Merkmal",
+                     "Structure": [{"Code": "MONAT", "Content": "Monate", "Type": "Merkmal"}]}],
+        "Rows": [{"Code": "CC13A5", "Content": "COICOP", "Type": "Merkmal", "Values": "275"}]}}
+    got = [(v["code"], v["position"]) for v in _structure_variables(meta)]
+    assert got == [("DINSG", "Kopf"), ("PREIS1", "Kopf"), ("JAHR", "Spalte"), ("MONAT", "Spalte"),
+                   ("CC13A5", "Zeile")]

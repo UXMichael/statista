@@ -71,6 +71,41 @@ TEMPLATES.env.globals["DATABASES"] = list(DATABASES)
 TEMPLATES.env.globals["FILTER_LABELS"] = FILTER_LABELS
 
 
+VARIABLE_KINDS = {
+    "Wert": ("Wertmerkmal", "accent", "die eigentlichen Zahlen"),
+    "räumlich": ("Regionalmerkmal", "ok", "filterbar über Regionalmerkmal/-schlüssel"),
+    "zeitlich": ("Zeitmerkmal", "warn", "Unterteilung innerhalb des Jahres"),
+    "zeitidentifizierend": ("Zeitmerkmal", "warn", "filterbar über Ab/Bis Jahr"),
+    "sachlich": ("Sachmerkmal", "muted", "filterbar über Merkmal/Ausprägung"),
+}
+POSITIONS = {"Head": "Kopf", "Columns": "Spalte", "Rows": "Zeile"}
+
+
+def _structure_variables(meta: dict[str, Any]) -> list[dict[str, Any]]:
+    """Alle Merkmale aus ``Structure`` (Kopf, Spalten, Zeilen) in Reihenfolge, ohne Dubletten."""
+    found: dict[str, dict[str, Any]] = {}
+
+    def walk(node: Any, position: str) -> None:
+        if isinstance(node, list):
+            for n in node:
+                walk(n, position)
+            return
+        if not isinstance(node, dict):
+            return
+        if node.get("Type") == "Merkmal" and node.get("Code") and node["Code"] not in found:
+            found[node["Code"]] = {"code": node["Code"], "content": node.get("Content"),
+                                   "values": node.get("Values"), "position": position}
+        walk(node.get("Structure"), position)
+
+    structure = (meta or {}).get("Structure") or {}
+    for key, label in POSITIONS.items():
+        walk(structure.get(key), label)
+    return list(found.values())
+
+
+TEMPLATES.env.globals["VARIABLE_KINDS"] = VARIABLE_KINDS
+
+
 def _split_codes(raw: str) -> list[str]:
     codes = [c.strip() for c in re.split(r"[\s,;]+", raw or "") if c.strip()]
     bad = [c for c in codes if not TABLE_CODE.match(c) or "*" in c]
@@ -163,26 +198,59 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         worker.submit(Task("catalog", [d for d in databases if d in DATABASES]))
         return back("/", "Katalog-Aktualisierung eingereiht.")
 
+    def cached(key: tuple[str, ...], loader: Callable[[], Any]) -> Any:
+        hit = meta_cache.get(key)  # type: ignore[arg-type]
+        if hit and time.monotonic() - hit[0] < 3600:
+            return hit[1]
+        value = loader()
+        meta_cache[key] = (time.monotonic(), value)  # type: ignore[index]
+        return value
+
     @app.get("/tabellen/{db}/{code}", response_class=HTMLResponse)
     def table_detail(request: Request, db: str, code: str):
         if db not in DATABASES or not TABLE_CODE.match(code):
             raise HTTPException(404)
-        meta, error = None, None
-        cached = meta_cache.get((db, code))
-        if cached and time.monotonic() - cached[0] < 3600:
-            meta = cached[1]
-        else:
-            try:
-                with client_factory(db) as client:
-                    meta = client.metadata("table", code)
-                meta_cache[(db, code)] = (time.monotonic(), meta)
-            except Exception as exc:  # noqa: BLE001
-                error = f"Metadaten nicht abrufbar: {exc}"
+        meta, statistic, variables, error = None, None, [], None
+        try:
+            with client_factory(db) as client:
+                meta = cached((db, "table", code), lambda: client.metadata("table", code))
+                variables = _structure_variables(meta)
+                for v in variables:
+                    try:
+                        info = cached((db, "variable", v["code"]), lambda: client.metadata("variable", v["code"]))
+                    except Exception:  # noqa: BLE001 - Merkmal ohne Metadaten
+                        info = {}
+                    v["type"] = info.get("Type")
+                    v["information"] = (info.get("Information") or "").strip()
+                    v["count"] = info.get("Values") if str(info.get("Values") or "") not in ("", "-1") else None
+                stat_code = (((meta or {}).get("Structure") or {}).get("Head") or {}).get("Code") or code.split("-")[0]
+                try:
+                    statistic = cached((db, "statistic", stat_code), lambda: client.metadata("statistic", stat_code))
+                except Exception:  # noqa: BLE001
+                    statistic = None
+        except Exception as exc:  # noqa: BLE001
+            error = f"Metadaten nicht abrufbar: {exc}"
         with state_factory() as state:
             history = state.fetches(database=db, table=code, limit=50)
             history = [h for h in history if h["table_code"] == code]
         return render(request, "table_detail.html", db=db, code=code, meta=meta, error=error,
-                      history=history, filter_fields=FILTER_FIELDS)
+                      statistic=statistic, variables=variables, history=history,
+                      filter_fields=FILTER_FIELDS)
+
+    @app.get("/merkmale/{db}/{code}", response_class=HTMLResponse)
+    def variable_values(request: Request, db: str, code: str, tabelle: str = ""):
+        if db not in DATABASES or not TABLE_CODE.match(code):
+            raise HTTPException(404)
+        error, info, values = None, {}, []
+        try:
+            with client_factory(db) as client:
+                info = cached((db, "variable", code), lambda: client.metadata("variable", code))
+                values = cached((db, "values", code),
+                                lambda: client.catalogue("values2variable", name=code, pagelength=2500))
+        except Exception as exc:  # noqa: BLE001
+            error = f"Ausprägungen nicht abrufbar: {exc}"
+        return render(request, "variable.html", db=db, code=code, info=info, values=values,
+                      error=error, table=tabelle if TABLE_CODE.match(tabelle or "x") else "")
 
     # ---------------------------------------------------------------- abruf
     @app.post("/abruf")

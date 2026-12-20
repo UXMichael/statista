@@ -1,29 +1,80 @@
 {% extends "base.html" %}
 {% from "_status.html" import run_status %}
 {% block title %}{{ code }}{% endblock %}
+{% macro kind_badge(t) -%}
+  {%- set k = VARIABLE_KINDS.get(t) -%}
+  {%- if k %}<span class="badge {{ k[1] }}" title="{{ k[2] }}">{{ k[0] }}</span>{% elif t %}<span class="badge muted">{{ t }}</span>{% endif -%}
+{%- endmacro %}
 {% block content %}
 <p class="small"><a href="/tabellen?db={{ db }}">← Tabellen</a></p>
 <h1><code>{{ code }}</code> <span class="muted small">{{ DB_LABELS[db] }}</span></h1>
 {% if error %}<p class="warn">{{ error }}</p>{% endif %}
 {% if meta %}
 <div class="card">
-  <h2>{{ meta.Content or meta.Code }}</h2>
-  {% if meta.Time %}<p class="small">Zeitraum: {{ meta.Time.From or '' }} – {{ meta.Time.To or '' }}</p>{% endif %}
-  {% if meta.Updated %}<p class="small muted">Stand: {{ meta.Updated }}</p>{% endif %}
-  <details><summary>Alle Metadaten</summary><pre>{{ meta | tojson(indent=2) }}</pre></details>
+  <h2 style="white-space:pre-line">{{ meta.Content or meta.Code }}</h2>
+  <p class="small">
+    {% if meta.Time %}Zeitraum: {{ meta.Time.From or '' }} – {{ meta.Time.To or '' }}{% endif %}
+    {% if meta.Updated %} · <span class="muted">Stand: {{ meta.Updated | replace('h', '') }}</span>{% endif %}
+  </p>
+  {% if statistic %}
+    <p class="small">Statistik <code>{{ statistic.Code }}</code>: {{ statistic.Content }}
+      {% if statistic.Frequency %}<span class="muted">· {% for f in statistic.Frequency %}{{ f.Type }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</p>
+    {% if statistic.Information %}
+    <details><summary>Beschreibung der Statistik (Methodik, Grundgesamtheit, Definitionen)</summary>
+      <div class="prose">{{ statistic.Information }}</div></details>
+    {% endif %}
+  {% endif %}
+</div>
+
+{% if variables %}
+<div class="card">
+  <h2>Merkmale</h2>
+  <p class="small muted">Aufbau der Tabelle. Die Markierung zeigt die Art des Merkmals; Regional- und Sachmerkmale kannst du unten als Filter nutzen.</p>
+  <table>
+    <tr><th>Art</th><th>Code</th><th>Bezeichnung</th><th>Position</th><th class="num">Ausprägungen</th></tr>
+    {% for v in variables %}
+    <tr>
+      <td>{{ kind_badge(v.type) }}</td>
+      <td><code>{{ v.code }}</code></td>
+      <td>{{ v.content }}
+        {% if v.information %}<details><summary class="small">Beschreibung</summary><div class="prose small">{{ v.information }}</div></details>{% endif %}
+      </td>
+      <td class="small">{{ v.position }}</td>
+      <td class="num">{% if v.count %}<a href="/merkmale/{{ db }}/{{ v.code }}?tabelle={{ code }}">{{ v.count }}</a>{% elif v.type in ('sachlich', 'räumlich') %}<a href="/merkmale/{{ db }}/{{ v.code }}?tabelle={{ code }}">anzeigen</a>{% else %}–{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
 </div>
 {% endif %}
+<details class="card"><summary>Alle Metadaten (JSON)</summary><pre>{{ meta | tojson(indent=2) }}</pre></details>
+{% endif %}
 
+{% set regional = variables | selectattr('type', 'equalto', 'räumlich') | list %}
+{% set sachlich = variables | selectattr('type', 'equalto', 'sachlich') | list %}
 <form method="post" action="/abruf" class="card">
   <h2>Abrufen</h2>
   <input type="hidden" name="db" value="{{ db }}">
   <input type="hidden" name="codes" value="{{ code }}">
   <div class="row">
-    {% for f in filter_fields %}
-      <label>{{ FILTER_LABELS[f] }}<input name="{{ f }}" value="{{ '1900' if f == 'startyear' else '' }}" style="width:150px"></label>
-    {% endfor %}
+    <label>{{ FILTER_LABELS.startyear }}<input name="startyear" value="1900" style="width:100px"></label>
+    <label>{{ FILTER_LABELS.endyear }}<input name="endyear" style="width:100px"></label>
+    <label>{{ FILTER_LABELS.timeslices }}<input name="timeslices" style="width:100px"></label>
   </div>
-  <p class="small muted">Leer lassen = ganze Tabelle. Abrufe mit Filtern werden getrennt abgelegt und überschreiben den Vollabruf nicht.</p>
+  <div class="row">
+    <label>{{ FILTER_LABELS.regionalvariable }}
+      {% if regional %}<select name="regionalvariable"><option value="">–</option>{% for v in regional %}<option value="{{ v.code }}">{{ v.code }} · {{ v.content }}</option>{% endfor %}</select>
+      {% else %}<input name="regionalvariable" style="width:150px">{% endif %}</label>
+    <label>{{ FILTER_LABELS.regionalkey }}<input name="regionalkey" placeholder="z.B. 05*" style="width:150px"></label>
+  </div>
+  {% for n in (1, 2) %}
+  <div class="row">
+    <label>{{ FILTER_LABELS['classifyingvariable%d' % n] }}
+      {% if sachlich %}<select name="classifyingvariable{{ n }}"><option value="">–</option>{% for v in sachlich %}<option value="{{ v.code }}">{{ v.code }} · {{ v.content }}</option>{% endfor %}</select>
+      {% else %}<input name="classifyingvariable{{ n }}" style="width:150px">{% endif %}</label>
+    <label>{{ FILTER_LABELS['classifyingkey%d' % n] }}<input name="classifyingkey{{ n }}" placeholder="Codes, Komma getrennt" style="width:200px"></label>
+  </div>
+  {% endfor %}
+  <p class="small muted">Leer lassen = ganze Tabelle. Die Codes der Ausprägungen findest du über die Zahl in der Merkmalsliste. Abrufe mit Filtern werden getrennt abgelegt und überschreiben den Vollabruf nicht.</p>
   <button>Abrufen und speichern</button>
 </form>
 
