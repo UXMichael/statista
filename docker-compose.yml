@@ -42,7 +42,7 @@ services:
       retries: 20
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-statista}
@@ -51,7 +51,10 @@ services:
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # Ab Postgres 18 liegt PGDATA unter /var/lib/postgresql/<Version>/docker; das Volume
+      # gehört deshalb an /var/lib/postgresql. Bei einem Wechsel der Hauptversion die Daten
+      # vorher mit pg_dumpall sichern und danach einspielen (siehe README).
+      - postgres-db:/var/lib/postgresql
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -65,7 +68,7 @@ services:
   # Browser (Analyze in der Lakekeeper-Oberfläche) unter derselben Adresse
   # http://localhost:9000 erreichbar. Andere Dienste erreichen Lakekeeper als rustfs:8181.
   lakekeeper-migrate:
-    image: vakamo/lakekeeper:${LAKEKEEPER_VERSION:-v0.13.9}
+    image: quay.io/lakekeeper/catalog:${LAKEKEEPER_VERSION:-v0.15.3}
     restart: "no"
     environment: &lakekeeper-env
       LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/iceberg_catalog
@@ -80,7 +83,7 @@ services:
         condition: service_healthy
 
   lakekeeper:
-    image: vakamo/lakekeeper:${LAKEKEEPER_VERSION:-v0.13.9}
+    image: quay.io/lakekeeper/catalog:${LAKEKEEPER_VERSION:-v0.15.3}
     restart: unless-stopped
     environment: *lakekeeper-env
     command: ["serve"]
@@ -207,4 +210,4 @@ services:
 
 volumes:
   rustfs-data:
-  postgres-data:
+  postgres-db:

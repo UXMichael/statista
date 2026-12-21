@@ -1,5 +1,5 @@
 # Apache Superset mit Treibern für Trino (Statista-Daten) und PostgreSQL (eigene Metadaten).
-ARG SUPERSET_VERSION=6.0.0
+ARG SUPERSET_VERSION=6.1.0
 FROM apache/superset:${SUPERSET_VERSION}
 USER root
 RUN uv pip install --python /app/.venv/bin/python --no-cache "trino[sqlalchemy]>=0.336" "psycopg2-binary>=2.9"
