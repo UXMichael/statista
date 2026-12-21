@@ -22,9 +22,13 @@ services:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY in .env setzen}
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY in .env setzen}
       RUSTFS_CONSOLE_ENABLE: "true"
+      # Die Lakekeeper-Oberfläche liest Tabellendaten direkt im Browser (Analyze)
+      RUSTFS_CORS_ALLOWED_ORIGINS: ${S3_CORS_ORIGINS:-http://localhost:8181,http://127.0.0.1:8181}
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${S3_PORT:-9000}:9000"
       - "${BIND_ADDR:-127.0.0.1}:${S3_CONSOLE_PORT:-9001}:9001"
+      # Port von Lakekeeper (teilt sich das Netz mit rustfs, siehe dort)
+      - "${BIND_ADDR:-127.0.0.1}:${LAKEKEEPER_PORT:-8181}:8181"
     volumes:
       - rustfs-data:/data
     healthcheck:
@@ -53,6 +57,9 @@ services:
 
   # Iceberg-REST-Katalog. Metadaten in Postgres (DB iceberg_catalog), Dateien in RustFS.
   # Kein Login: nur an BIND_ADDR (Standard 127.0.0.1) gebunden.
+  # Lakekeeper läuft im Netz von rustfs. So ist der Speicher für Lakekeeper und für den
+  # Browser (Analyze in der Lakekeeper-Oberfläche) unter derselben Adresse
+  # http://localhost:9000 erreichbar. Andere Dienste erreichen Lakekeeper als rustfs:8181.
   lakekeeper-migrate:
     image: vakamo/lakekeeper:${LAKEKEEPER_VERSION:-v0.13.9}
     restart: "no"
@@ -60,6 +67,8 @@ services:
       LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/iceberg_catalog
       LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/iceberg_catalog
       LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?LAKEKEEPER_ENCRYPTION_KEY in .env setzen}
+      # Standard wäre 9000, das belegt RustFS im gemeinsamen Netz
+      LAKEKEEPER__METRICS_PORT: "9100"
       RUST_LOG: info
     command: ["migrate"]
     depends_on:
@@ -71,8 +80,7 @@ services:
     restart: unless-stopped
     environment: *lakekeeper-env
     command: ["serve"]
-    ports:
-      - "${BIND_ADDR:-127.0.0.1}:${LAKEKEEPER_PORT:-8181}:8181"
+    network_mode: "service:rustfs"
     healthcheck:
       test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
       interval: 5s
@@ -101,10 +109,10 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       S3_BUCKET_RAW: ${S3_BUCKET_RAW:-raw}
       S3_BUCKET_WAREHOUSE: ${S3_BUCKET_WAREHOUSE:-warehouse}
-      ICEBERG_CATALOG_URI: http://lakekeeper:8181/catalog
+      ICEBERG_CATALOG_URI: http://rustfs:8181/catalog
       ICEBERG_WAREHOUSE: ${ICEBERG_WAREHOUSE:-statista}
-      # Lakekeeper erreicht RustFS im Docker-Netz unter diesem Namen
-      ICEBERG_S3_ENDPOINT: http://rustfs:9000
+      # Speicheradresse, die Lakekeeper an Clients meldet (gleich für Lakekeeper und Browser)
+      ICEBERG_S3_ENDPOINT: http://localhost:9000
       # Nach jedem Import neue Rohdateien automatisch in die Silver-Schicht übernehmen
       STATISTA_SILVER_AUTO: ${STATISTA_SILVER_AUTO:-1}
       DATABASE_URL: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-statista}
