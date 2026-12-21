@@ -155,6 +155,22 @@ Backoff (30 s, 60 s, 120 s …). Die Kataloganfragen dauern bei Destatis teils 2
 Weil der Client nur S3 spricht, lässt sich RustFS jederzeit gegen MinIO, Garage oder
 AWS S3 tauschen.
 
+**Postgres-Hauptversion wechseln** (z.B. 19 → 20): Eine neue Hauptversion liest das
+Datenverzeichnis der alten nicht. Vorher sichern, danach in ein leeres Volume einspielen:
+
+```bash
+docker compose exec -T postgres pg_dumpall -U statista --clean --if-exists > backup/pg_dumpall.sql
+docker compose stop
+# Image-Tag in docker-compose.yml anheben, altes Volume entfernen oder Volume-Namen ändern
+docker compose up -d postgres
+docker compose exec -T postgres psql -U statista -d postgres -q -f - < backup/pg_dumpall.sql
+docker compose up -d
+```
+
+Die Meldungen „current user cannot be dropped“ und „role … already exists“ beim
+Einspielen sind harmlos. Das Volume `postgres-db` hängt an `/var/lib/postgresql`
+(Layout ab Postgres 18), die Daten liegen darin unter `<Version>/docker`.
+
 ## Silver-Schicht (Iceberg)
 
 Aus den Rohdateien entstehen bereinigte Iceberg-Tabellen im Bucket `warehouse`.
