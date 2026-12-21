@@ -1,0 +1,4 @@
+# Skripte laufen in Linux-Containern: immer mit LF auschecken, auch unter Windows
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.properties text eol=lf
