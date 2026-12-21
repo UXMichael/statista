@@ -155,6 +155,20 @@ Backoff (30 s, 60 s, 120 s …). Die Kataloganfragen dauern bei Destatis teils 2
 Weil der Client nur S3 spricht, lässt sich RustFS jederzeit gegen MinIO, Garage oder
 AWS S3 tauschen.
 
+### Versionen und Updates
+
+| Dienst | Version | Festgelegt in |
+|---|---|---|
+| PostgreSQL | 19 (`postgres:19-alpine`) | `docker-compose.yml` |
+| Lakekeeper | 0.15.3 (`quay.io/lakekeeper/catalog`) | `LAKEKEEPER_VERSION` in `.env`, sonst `docker-compose.yml` |
+| Superset | 6.1.0 | `SUPERSET_VERSION` in `docker/superset/Dockerfile` |
+
+- **Lakekeeper:** Vor jedem Start bringt der Dienst `lakekeeper-migrate` die Katalog-DB
+  `iceberg_catalog` auf den Stand der neuen Version. Danach lässt sich nicht mehr auf eine
+  ältere Version zurück; vor dem Update also Postgres sichern (siehe unten).
+- **Superset:** Das Image wird lokal gebaut. Nach einer Versionsänderung
+  `docker compose up -d --build superset superset-init`.
+
 **Postgres-Hauptversion wechseln** (z.B. 19 → 20): Eine neue Hauptversion liest das
 Datenverzeichnis der alten nicht. Vorher sichern, danach in ein leeres Volume einspielen:
 
@@ -169,7 +183,14 @@ docker compose up -d
 
 Die Meldungen „current user cannot be dropped“ und „role … already exists“ beim
 Einspielen sind harmlos. Das Volume `postgres-db` hängt an `/var/lib/postgresql`
-(Layout ab Postgres 18), die Daten liegen darin unter `<Version>/docker`.
+(Layout ab Postgres 18), die Daten liegen darin unter `<Version>/docker`. Der Ordner
+`backup/` steht in `.gitignore`.
+
+**Umstieg von Postgres 17 (Volume `postgres-data`):** Den Dump **vor** dem Wechsel auf
+den neuen Stand ziehen, solange noch Postgres 17 läuft. Weil das neue Volume
+`postgres-db` heißt, startet Postgres 19 leer; die Befehle ab `docker compose up -d postgres`
+spielen den Dump dann ein. Das alte Volume bleibt liegen und lässt sich entfernen, wenn alles
+läuft (`docker volume ls`, dann `docker volume rm <projekt>_postgres-data`).
 
 ## Silver-Schicht (Iceberg)
 
