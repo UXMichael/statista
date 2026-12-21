@@ -227,6 +227,71 @@ Ein bestehendes Warehouse stellt `statista silver` beim nächsten Lauf selbst um
 Python-Clients nutzen immer ihre eigenen `S3_*`-Werte statt der vom Katalog
 ausgegebenen (in Docker `http://rustfs:9000`).
 
+## Auswerten: Trino, Superset und Karten
+
+`docker compose up -d` startet zusätzlich
+
+- **Trino** (http://localhost:8082): SQL-Engine auf den Iceberg-Tabellen. Katalog `iceberg`,
+  Schemas `destatis`, `regionalstatistik` und `geo`. Trino liest über Lakekeeper und mit den
+  eigenen `S3_*`-Zugangsdaten direkt aus RustFS. Speicher über `TRINO_MEMORY` (Standard 4g).
+- **Superset** (http://localhost:8088, Login `SUPERSET_ADMIN_USER`/`SUPERSET_ADMIN_PASSWORD`):
+  Tabellen, Filter, Diagramme, Dashboards und Karten im Browser, auf Deutsch. Die Verbindung
+  „Statista (Trino)“ legt der Dienst `superset-init` bei jedem Start an; Superset speichert
+  Diagramme und Dashboards in der Postgres-DB `superset`.
+
+In `.env` zuerst `SUPERSET_SECRET_KEY` und `SUPERSET_ADMIN_PASSWORD` setzen, dann
+`docker compose up -d --build`.
+
+```bash
+docker compose exec trino trino          # SQL-Konsole
+trino> SELECT year, region_label, value FROM iceberg.regionalstatistik.stat_12411
+       WHERE table_code = '12411-01-01-4' AND region_code = '09564' AND ges IS NULL;
+```
+
+### Gebietsgrenzen für Karten
+
+```bash
+docker compose run --rm ingest geo                       # alle Ebenen, dauert einige Minuten
+docker compose run --rm ingest geo --ebenen DLAND,KREISE # nur Länder und Kreise
+```
+
+holt die Verwaltungsgrenzen des BKG (VG250, Stand 01.01., Lizenz dl-de/by-2.0,
+„© GeoBasis-DE / BKG“) über dessen WFS in WGS84 und legt sie als Iceberg-Tabellen ab:
+
+| Tabelle | Inhalt |
+|---|---|
+| `geo.regionen` | eine Zeile je Gebiet: `region_level` (`DINSG`, `DLAND`, `REGBEZ`, `KREISE`, `GEMEINDE`), `region_code`, `region_name`, `region_type` (Landkreis, Kreisfreie Stadt …), `land_code`, `iso_3166_2` (Länder, z.B. `DE-BY`), Mittelpunkt `lon`/`lat`, `area_km2`, Umriss `geometry` als GeoJSON |
+| `geo.regionen_flaechen` | eine Zeile je Teilfläche (Inseln und Exklaven einzeln), Umriss `umriss` als JSON für die Polygonkarte |
+
+`region_code` ist der amtliche Schlüssel und passt direkt zu `region_code` der Silver-Tabellen
+(Land `09`, Regierungsbezirk `091`, Kreis `09564`, Gemeinde `09564000`, Deutschland `DG`). Die
+Längen unterscheiden sich je Ebene, ein Join über `region_code` genügt. Nur Landflächen werden
+übernommen (ohne Bodensee und Küstenmeer), die Umrisse sind für Karten vereinfacht.
+Gemeindeverbände (`GEMVB`) haben keine Grenzen in VG250. Grenzen gelten zum aktuellen
+Gebietsstand; Gebiete, die es nach Gebietsreformen nicht mehr gibt, bleiben ohne Fläche.
+
+### Karte in Superset anlegen
+
+1. **SQL → SQL Lab** oder **Datasets → + Dataset**: ein virtuelles Dataset mit den Werten und dem
+   Umriss, z.B.
+
+   ```sql
+   SELECT s.year, s.region_code, g.region_name, s.value, f.umriss
+   FROM regionalstatistik.stat_12411 s
+   JOIN geo.regionen_flaechen f ON f.region_code = s.region_code
+   JOIN geo.regionen g ON g.region_code = s.region_code
+   WHERE s.table_code = '12411-01-01-4' AND s.ges IS NULL   -- Merkmale festlegen, sonst wird summiert
+   ```
+
+   Im SQL Lab: **Save → Save dataset**.
+2. **Charts → + Chart → deck.gl Polygon**: *Polygon Column* `umriss`, *Polygon Encoding* `JSON`,
+   *Metric* z.B. `MAX(value)`, Filter `year = 2023`. Unter *Customize* Farbschema und Legende.
+   Als Hintergrund ist OpenStreetMap voreingestellt (kein Mapbox-Schlüssel nötig).
+3. Für Punkte statt Flächen (z.B. Gemeinden) geht **deck.gl Scatterplot** mit `lon`/`lat`
+   aus `geo.regionen`; für Länder auch die **Country Map** (Land `Germany`) mit `iso_3166_2`.
+
+Diagramme lassen sich auf Dashboards ziehen; ein Filter auf `year` macht die Karte zur Zeitreihe.
+
 ## Tests
 
 ```bash

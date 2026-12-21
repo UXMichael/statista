@@ -68,6 +68,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--older-than-days", type=int, default=7, help="maintain: Snapshots älter als N Tage")
     s.add_argument("-v", "--verbose", action="store_true")
 
+    geo = sub.add_parser("geo", help="Gebietsgrenzen (BKG VG250) für Karten nach Iceberg laden (geo.regionen)")
+    geo.add_argument("--ebenen", default="DINSG,DLAND,REGBEZ,KREISE,GEMEINDE",
+                     help="Kommagetrennt: DINSG, DLAND, REGBEZ, KREISE, GEMEINDE (Standard: alle)")
+    geo.add_argument("-v", "--verbose", action="store_true")
+
     w = sub.add_parser("web", help="Weboberfläche starten (gezielte Abrufe, geplante Jobs)")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8080)
@@ -129,8 +134,25 @@ def _silver(args: argparse.Namespace) -> int:
     return 1 if stats.failed else 0
 
 
+def _geo(args: argparse.Namespace) -> int:
+    import logging
+
+    from . import geo
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    result = geo.load([e.strip() for e in args.ebenen.split(",") if e.strip()])
+    for level, n in result.regions.items():
+        print(f"{geo.LEVELS[level].label}: {n} Gebiete", file=sys.stderr)
+    print(f"Teilflächen: {result.parts}. Quelle: {geo.ATTRIBUTION}", file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.cmd == "geo":
+        return _geo(args)
     if args.cmd == "ingest":
         return _ingest(args)
     if args.cmd == "silver":
