@@ -33,7 +33,7 @@ DATABASE_LABELS = {"destatis": "Destatis (GENESIS-Online)", "regionalstatistik":
 
 @dataclass
 class Task:
-    kind: str  # modified | tables | catalog
+    kind: str  # modified | tables | catalog | silver
     databases: list[str]
     trigger: str = "manuell"
     months: int | None = None
@@ -49,6 +49,8 @@ class Task:
         dbs = ", ".join(self.databases)
         if self.kind == "catalog":
             return f"Katalog aktualisieren ({dbs})"
+        if self.kind == "silver":
+            return "Neue Rohdateien in die Silver-Schicht übernehmen"
         if self.kind == "tables":
             n = sum(len(v) for v in self.tables.values())
             names = ", ".join(t for v in self.tables.values() for t in v[:3])
@@ -86,6 +88,11 @@ class Worker:
         self.current: Task | None = None
         self.current_run_id: Any = None
         self.last_error: str | None = None
+        self.last_silver: str | None = None
+        # Nach jedem Import neue Rohdateien in die Silver-Schicht (Iceberg) übernehmen
+        from ..silver import silver_enabled
+
+        self.silver_auto = silver_enabled()
         self._cancel = threading.Event()
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
@@ -157,6 +164,8 @@ class Worker:
         self._ingestor = None
         if task.kind == "catalog":
             return self._refresh_catalog(task)
+        if task.kind == "silver":
+            return self._silver()
         state = self.state_factory()
         try:
             # startyear in params überschreibt den Standard 1900 (ganze Zeitreihe)
@@ -173,6 +182,24 @@ class Worker:
             return ingestor.run_id
         finally:
             state.close()
+            if self.silver_auto and not self._cancel.is_set():
+                self._silver()
+
+    def _silver(self) -> Any:
+        """Neue Rohdateien nach Silver übernehmen; Fehler hier stoppen keinen Import."""
+        try:
+            from ..silver import run_from_env
+
+            stats = run_from_env(should_stop=self._cancel.is_set)
+            self.last_silver = stats.summary()
+            if stats.failures:
+                self.last_error = f"{stats.summary()}: {stats.failures[0]}"
+            return stats
+        except Exception as exc:
+            self.last_silver = f"Silver fehlgeschlagen: {type(exc).__name__}: {exc}"
+            self.last_error = self.last_silver
+            log.exception("Silver fehlgeschlagen")
+            return None
 
     def current_run(self) -> Any:
         """Run-ID der laufenden Aufgabe (für Fortschrittsanzeige)."""

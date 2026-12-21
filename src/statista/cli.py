@@ -58,6 +58,16 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--dry-run", action="store_true", help="Nur auflisten, nichts speichern")
     i.add_argument("-v", "--verbose", action="store_true")
 
+    s = sub.add_parser("silver", help="Neue Rohdateien in die Silver-Schicht (Iceberg) übernehmen")
+    s.add_argument("action", nargs="?", default="load", choices=["load", "setup", "maintain"],
+                   help="load (Standard): übernehmen; setup: Lakekeeper/Warehouse einrichten; "
+                        "maintain: Snapshots ablaufen lassen und verdichten")
+    s.add_argument("--database", help="Nur diese Datenbank")
+    s.add_argument("--table", help="Nur diese Tabelle")
+    s.add_argument("--retry-errors", action="store_true", help="Fehlgeschlagene Dateien erneut versuchen")
+    s.add_argument("--older-than-days", type=int, default=7, help="maintain: Snapshots älter als N Tage")
+    s.add_argument("-v", "--verbose", action="store_true")
+
     w = sub.add_parser("web", help="Weboberfläche starten (gezielte Abrufe, geplante Jobs)")
     w.add_argument("--host", default="127.0.0.1")
     w.add_argument("--port", type=int, default=8080)
@@ -97,10 +107,34 @@ def _ingest(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _silver(args: argparse.Namespace) -> int:
+    import logging
+
+    from . import silver
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.action == "setup":
+        print(f"Warehouse bereit: {silver.ensure_warehouse()}", file=sys.stderr)
+        return 0
+    if args.action == "maintain":
+        for line in silver.maintain(silver.load_catalog(), older_than_days=args.older_than_days):
+            print(line, file=sys.stderr)
+        return 0
+    stats = silver.run_from_env(retry_errors=args.retry_errors, database=args.database, table=args.table)
+    print(stats.summary(), file=sys.stderr)
+    for line in stats.failures:
+        print(f"  {line}", file=sys.stderr)
+    return 1 if stats.failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.cmd == "ingest":
         return _ingest(args)
+    if args.cmd == "silver":
+        return _silver(args)
     if args.cmd == "web":
         from .web.app import main as web_main
 

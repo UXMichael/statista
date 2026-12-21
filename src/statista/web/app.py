@@ -159,7 +159,15 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
                           runs=state.runs(10), storage=state.storage_summary(),
                           catalog=state.catalog_stats(), schedules=state.schedules(),
                           scheduler=scheduler, free_gb=free_disk_gb(),
-                          stored_gb=worker.stored_gb(max_age=0), max_gb=worker.max_storage_gb)
+                          stored_gb=worker.stored_gb(max_age=0), max_gb=worker.max_storage_gb,
+                          silver=state.silver_summary() if hasattr(state, "silver_summary") else None,
+                          silver_auto=getattr(worker, "silver_auto", False),
+                          last_silver=getattr(worker, "last_silver", None))
+
+    @app.post("/silver")
+    def run_silver():
+        worker.submit(Task("silver", []))
+        return back("/", "Übernahme in die Silver-Schicht eingereiht.")
 
     @app.post("/aufgaben/abbrechen")
     def cancel():
