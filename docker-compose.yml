@@ -11,6 +11,10 @@
 # Iceberg-REST:   http://localhost:8181/catalog  Warehouse "statista" (Lakekeeper)
 #
 #   docker compose run --rm ingest silver      # neue Rohdateien in die Silver-Schicht übernehmen
+#   docker compose run --rm ingest geo         # Gebietsgrenzen (BKG) für Karten laden
+#
+# Trino (SQL auf Iceberg): http://localhost:8082  Katalog "iceberg"
+# Superset (Diagramme, Karten, Dashboards): http://localhost:8088  (Login aus .env)
 
 name: statista
 
@@ -132,6 +136,61 @@ services:
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${UI_PORT:-8080}:8080"
     command: ["web", "--host", "0.0.0.0", "--port", "8080"]
+
+  # SQL-Abfrage-Engine auf den Iceberg-Tabellen (Katalog "iceberg" über Lakekeeper)
+  trino:
+    image: trinodb/trino:${TRINO_VERSION:-479}
+    restart: unless-stopped
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      ICEBERG_WAREHOUSE: ${ICEBERG_WAREHOUSE:-statista}
+    volumes:
+      - ./docker/trino/catalog:/etc/trino/catalog:ro
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${TRINO_PORT:-8082}:8080"
+    # Trino nimmt sich 80 % des Containerspeichers als Heap
+    mem_limit: ${TRINO_MEMORY:-4g}
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    depends_on:
+      lakekeeper:
+        condition: service_healthy
+
+  # Superset: Metadaten in Postgres (DB "superset"), Verbindung "Statista (Trino)" wird angelegt
+  superset-init:
+    build: ./docker/superset
+    image: statista-superset:local
+    restart: "no"
+    environment: &superset-env
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?SUPERSET_SECRET_KEY in .env setzen}
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:?SUPERSET_ADMIN_PASSWORD in .env setzen}
+      POSTGRES_USER: ${POSTGRES_USER:-statista}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      MAPBOX_API_KEY: ${MAPBOX_API_KEY:-}
+      TZ: ${TZ:-Europe/Berlin}
+    command: ["/app/docker/statista-init.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  superset:
+    build: ./docker/superset
+    image: statista-superset:local
+    restart: unless-stopped
+    environment: *superset-env
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${SUPERSET_PORT:-8088}:8088"
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+      trino:
+        condition: service_healthy
 
   ingest:
     build: .
