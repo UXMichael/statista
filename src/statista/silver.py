@@ -280,9 +280,9 @@ def catalog_properties() -> dict[str, str]:
 def load_catalog(properties: dict[str, str] | None = None) -> Any:
     """REST-Katalog (Lakekeeper), oder SQL-Katalog wenn ``uri`` mit ``sqlite``/``postgresql`` beginnt.
 
-    Lakekeeper meldet in der Tabellenkonfiguration den S3-Endpunkt aus Docker-Sicht
-    (``http://rustfs:9000``). Läuft der Client außerhalb von Docker, gelten deshalb
-    die eigenen ``s3.*``-Einstellungen vor denen des Servers.
+    Lakekeeper meldet in der Tabellenkonfiguration seinen eigenen S3-Endpunkt und
+    temporäre Zugangsdaten. Python-Clients (in Docker: ``http://rustfs:9000``) nutzen
+    stattdessen immer ihre eigenen ``s3.*``-Einstellungen.
     """
     props = {**catalog_properties(), **(properties or {})}
     uri = props["uri"]
@@ -298,17 +298,46 @@ def load_catalog(properties: dict[str, str] | None = None) -> Any:
 
     class _Catalog(RestCatalog):
         def _load_file_io(self, properties: Any = None, location: str | None = None) -> Any:
-            return load_file_io({**self.properties, **(properties or {}), **local}, location)
+            merged = {**self.properties, **(properties or {})}
+            if "s3.access-key-id" in local:
+                # Vom Katalog ausgegebene Sitzungsschlüssel passen nicht zu den eigenen Zugangsdaten
+                merged.pop("s3.session-token", None)
+            return load_file_io({**merged, **local}, location)
 
     return _Catalog("statista", **props)
 
 
+def warehouse_storage(bucket: str, s3_endpoint: str, settings: Any) -> dict[str, Any]:
+    """Speicherprofil des Warehouse.
+
+    ``endpoint`` muss für Lakekeeper *und* für den Browser (Analyze in der
+    Lakekeeper-Oberfläche) erreichbar sein; deshalb läuft Lakekeeper im Netz von
+    rustfs und die Adresse ist ``http://localhost:9000``. Über STS holt Lakekeeper
+    bei RustFS kurzlebige Zugangsdaten und gibt sie an Clients weiter (der Browser
+    hat keine eigenen). Python-Clients nutzen weiter ihre eigenen ``S3_*``-Werte.
+    """
+    return {
+        "storage-profile": {
+            "type": "s3", "bucket": bucket, "endpoint": s3_endpoint, "region": settings.region,
+            "path-style-access": True, "flavor": "s3-compat",
+            "sts-enabled": True, "sts-endpoint": s3_endpoint, "remote-signing-enabled": False,
+        },
+        "storage-credential": {"type": "s3", "credential-type": "access-key",
+                               "access-key-id": settings.access_key, "secret-access-key": settings.secret_key},
+    }
+
+
+def _needs_update(current: dict[str, Any], wanted: dict[str, Any]) -> bool:
+    norm = lambda v: v.rstrip("/") if isinstance(v, str) else v  # noqa: E731
+    return any(norm(current.get(k)) != norm(v) for k, v in wanted.items() if k != "type")
+
+
 def ensure_warehouse(*, bucket: str | None = None, s3_endpoint: str | None = None,
                      http: Any = None) -> str:
-    """Lakekeeper einrichten (einmalig): Bootstrap, Bucket ``warehouse`` und Warehouse anlegen.
+    """Lakekeeper einrichten: Bootstrap, Bucket ``warehouse``, Warehouse anlegen oder Speicherprofil angleichen.
 
-    ``s3_endpoint`` ist die Adresse, unter der *Lakekeeper* (im Docker-Netz) den
-    Objektspeicher erreicht: ``ICEBERG_S3_ENDPOINT``, Standard ``http://rustfs:9000``.
+    ``s3_endpoint`` ist die Speicheradresse aus Sicht von Lakekeeper und Browser:
+    ``ICEBERG_S3_ENDPOINT``, Standard ``http://localhost:9000``.
     """
     import httpx
 
@@ -318,7 +347,10 @@ def ensure_warehouse(*, bucket: str | None = None, s3_endpoint: str | None = Non
     warehouse = props["warehouse"]
     base = re.sub(r"/catalog/?$", "", props["uri"].rstrip("/"))
     bucket = bucket or _env("S3_BUCKET_WAREHOUSE", "warehouse")
-    s3_endpoint = s3_endpoint or _env("ICEBERG_S3_ENDPOINT", "http://rustfs:9000")
+    s3_endpoint = s3_endpoint or _env("ICEBERG_S3_ENDPOINT", "http://localhost:9000")
+    settings = S3Settings.from_env()
+    settings.bucket = bucket
+    storage = warehouse_storage(bucket, s3_endpoint, settings)
     client = http or httpx.Client(timeout=30.0, trust_env=False)
     try:
         info = client.get(f"{base}/management/v1/info")
@@ -327,23 +359,18 @@ def ensure_warehouse(*, bucket: str | None = None, s3_endpoint: str | None = Non
             log.info("Lakekeeper initialisiert")
         existing = client.get(f"{base}/management/v1/warehouse")
         existing.raise_for_status()
-        if any(w.get("name") == warehouse for w in existing.json().get("warehouses", [])):
+        found = [w for w in existing.json().get("warehouses", []) if w.get("name") == warehouse]
+        if found:
+            current = found[0].get("storage-profile", {})
+            if _needs_update(current, storage["storage-profile"]):
+                wid = found[0].get("warehouse-id") or found[0].get("id")
+                resp = client.post(f"{base}/management/v1/warehouse/{wid}/storage", json=storage)
+                if resp.status_code >= 400:
+                    raise RuntimeError(f"Speicherprofil anpassen fehlgeschlagen ({resp.status_code}): {resp.text}")
+                log.info("Warehouse %s: Speicherprofil angepasst (Endpunkt %s, STS an)", warehouse, s3_endpoint)
             return warehouse
-        settings = S3Settings.from_env()
-        settings.bucket = bucket
         RawStore(settings).ensure_bucket()
-        resp = client.post(f"{base}/management/v1/warehouse", json={
-            "warehouse-name": warehouse,
-            "storage-profile": {
-                "type": "s3", "bucket": bucket, "endpoint": s3_endpoint, "region": settings.region,
-                "path-style-access": True, "flavor": "s3-compat", "sts-enabled": False,
-                # Clients nutzen eigene S3-Zugangsdaten statt über den Katalog signierter Anfragen
-                "remote-signing-enabled": False,
-            },
-            "storage-credential": {"type": "s3", "credential-type": "access-key",
-                                   "access-key-id": settings.access_key,
-                                   "secret-access-key": settings.secret_key},
-        })
+        resp = client.post(f"{base}/management/v1/warehouse", json={"warehouse-name": warehouse, **storage})
         if resp.status_code >= 400:
             raise RuntimeError(f"Warehouse anlegen fehlgeschlagen ({resp.status_code}): {resp.text} "
                                f"– erreicht Lakekeeper den Objektspeicher unter {s3_endpoint}?")

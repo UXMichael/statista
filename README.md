@@ -164,7 +164,7 @@ Lakekeeper und das Warehouse `statista` richtet der erste Lauf selbst ein.
 
 ```bash
 # in .env: LAKEKEEPER_ENCRYPTION_KEY setzen (danach nicht mehr ändern)
-docker compose up -d                                # startet jetzt auch Lakekeeper (:8181)
+docker compose up -d                                # startet jetzt auch Lakekeeper (:8181, Oberfläche /ui)
 docker compose run --rm ingest silver               # neue Rohdateien übernehmen
 docker compose run --rm ingest silver --retry-errors
 docker compose run --rm ingest silver maintain      # alte Snapshots ablaufen lassen, verdichten
@@ -216,9 +216,16 @@ ATTACH 'statista' AS lake (TYPE iceberg, ENDPOINT 'http://localhost:8181/catalog
 SELECT * FROM lake.regionalstatistik.stat_12411 LIMIT 10;
 ```
 
-Lakekeeper meldet Clients den Speicher als `http://rustfs:9000` (Sicht aus Docker).
-`load_catalog()` setzt außerhalb von Docker deshalb die eigenen `S3_*`-Werte ein;
-andere Werkzeuge brauchen ihren S3-Endpunkt ebenso selbst (siehe Secret oben).
+**Lakekeeper-Oberfläche** (http://localhost:8181/ui): „Analyze“ liest die Tabellen
+direkt im Browser. Damit das geht, läuft Lakekeeper im Netz von `rustfs`, sodass der
+Speicher für Lakekeeper und Browser gleich `http://localhost:9000` heißt. Lakekeeper
+holt über STS kurzlebige Zugangsdaten bei RustFS und gibt sie an den Browser weiter,
+und RustFS erlaubt Anfragen von `http://localhost:8181` (`S3_CORS_ORIGINS`). Deshalb
+muss `S3_PORT` 9000 bleiben. Andere Dienste erreichen Lakekeeper als `rustfs:8181`.
+Ein bestehendes Warehouse stellt `statista silver` beim nächsten Lauf selbst um.
+
+Python-Clients nutzen immer ihre eigenen `S3_*`-Werte statt der vom Katalog
+ausgegebenen (in Docker `http://rustfs:9000`).
 
 ## Tests
 
