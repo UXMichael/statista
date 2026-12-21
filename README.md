@@ -115,7 +115,7 @@ Obergrenze für den gesamten Rohdaten-Speicher, `STATISTA_MAX_STORAGE_GB` (Stand
 `docker-compose.yml` startet einen S3-kompatiblen Objektspeicher (RustFS) und ein
 kleines PostgreSQL. Die API-Antworten landen **unverändert** (so wie GENESIS sie
 liefert, meist ZIP mit Flatfile-CSV) im Bucket `raw`; Postgres hält nur den
-Abrufstatus und dient später als Iceberg-Katalog (eigene DB `iceberg_catalog`).
+Abrufstatus und den Iceberg-Katalog (eigene DB `iceberg_catalog`, siehe Silver-Schicht).
 
 ```bash
 cp .env.example .env               # Passwörter und GENESIS-Zugänge eintragen
@@ -152,10 +152,73 @@ holt trotzdem neu).
 (Destatis 1 s, Regionalstatistik 3 s) und bei Verbindungsabbrüchen oder 5xx mit
 Backoff (30 s, 60 s, 120 s …). Die Kataloganfragen dauern bei Destatis teils 20 s.
 
-**Später Iceberg:** Ein Job liest aus `raw/`, bereinigt und schreibt Iceberg-Tabellen
-in einen zweiten Bucket `warehouse`, Katalog in `iceberg_catalog` (z.B. Lakekeeper).
 Weil der Client nur S3 spricht, lässt sich RustFS jederzeit gegen MinIO, Garage oder
 AWS S3 tauschen.
+
+## Silver-Schicht (Iceberg)
+
+Aus den Rohdateien entstehen bereinigte Iceberg-Tabellen im Bucket `warehouse`.
+Katalog ist [Lakekeeper](https://docs.lakekeeper.io/) (Iceberg-REST, Dienst
+`lakekeeper` in `docker-compose.yml`, Metadaten in der Postgres-DB `iceberg_catalog`).
+Lakekeeper und das Warehouse `statista` richtet der erste Lauf selbst ein.
+
+```bash
+# in .env: LAKEKEEPER_ENCRYPTION_KEY setzen (danach nicht mehr ändern)
+docker compose up -d                                # startet jetzt auch Lakekeeper (:8181)
+docker compose run --rm ingest silver               # neue Rohdateien übernehmen
+docker compose run --rm ingest silver --retry-errors
+docker compose run --rm ingest silver maintain      # alte Snapshots ablaufen lassen, verdichten
+```
+
+In der Oberfläche läuft die Übernahme nach jedem Import automatisch
+(`STATISTA_SILVER_AUTO=1`, Standard) und lässt sich auf der Übersicht von Hand starten.
+
+**Tabellen:** je Statistik eine Iceberg-Tabelle `<datenbank>.stat_<statistik>`, z.B.
+`regionalstatistik.stat_12411`, partitioniert nach `table_code`. Long-Format, eine Zeile je Wert:
+
+| Spalte | Inhalt |
+|---|---|
+| `table_code` | GENESIS-Tabelle der Zeile |
+| `time_code`, `time`, `year` | Zeitmerkmal (`JAHR`, `STAG` …), Zeitpunkt wie geliefert, Jahr als Zahl |
+| `region_level`, `region_code`, `region_label` | Regionalebene (`DINSG`, `DLAND`, `KREISE`, `GEMEINDE` …), amtlicher Schlüssel, Name |
+| `<merkmal>`, `<merkmal>_label` | je weiteres Merkmal eine Spalte, z.B. `ges = 'GESW'`; `NULL` = Insgesamt |
+| `value_variable_code`, `value_unit` | Wertmerkmal (`BEVSTD` …) und Einheit |
+| `value`, `value_raw`, `value_flag` | Zahl, Originaltext, Sonderzeichen (`-` `.` `x` `...` `/` `()`) |
+| `value_seq` | 1; 2, 3 … wenn GENESIS dieselbe Merkmalskombination mehrfach liefert |
+| `row_key` | fachlicher Schlüssel aus allen Merkmalen |
+| `source_object_key`, `source_sha256`, `source_fetch_id`, `retrieved_at`, `loaded_at` | Herkunft jeder Zeile |
+
+**Wiederholbar:** Ein vollständiger Abruf ersetzt die Partition seiner Tabelle in einem
+Snapshot; gefilterte Abrufe (z.B. nur ein Kreis) werden per Upsert auf
+`(table_code, row_key)` eingemischt. Ältere, schon überholte Abrufe werden übersprungen.
+Neue Merkmale kommen per Schema-Evolution als neue Spalten dazu. Vor dem Schreiben
+wird jede Datei geprüft (Pflichtspalten, vollständige Merkmalsblöcke, gleiche Feldzahl,
+eine Statistik je Datei, höchstens ein Regionalmerkmal je Zeile); was nicht passt,
+landet mit Fehlertext in `ingest.silver_log` statt in Iceberg.
+
+**Abfragen** in Python (getestet):
+
+```python
+from statista.silver import load_catalog   # liest ICEBERG_CATALOG_URI, S3_* aus der Umgebung
+t = load_catalog().load_table("regionalstatistik.stat_12411")
+con = t.scan(row_filter="table_code == '12411-01-01-4'").to_duckdb("bev")   # pip install duckdb
+con.sql("SELECT year, region_label, value FROM bev WHERE region_code = '09564' AND ges IS NULL")
+```
+
+DuckDB direkt über den REST-Katalog (braucht die Erweiterung `iceberg`):
+
+```sql
+INSTALL iceberg; LOAD iceberg;
+CREATE SECRET (TYPE s3, KEY_ID 'statista', SECRET '…', ENDPOINT 'localhost:9000',
+               URL_STYLE 'path', USE_SSL false, REGION 'us-east-1');
+ATTACH 'statista' AS lake (TYPE iceberg, ENDPOINT 'http://localhost:8181/catalog',
+                           AUTHORIZATION_TYPE 'none');
+SELECT * FROM lake.regionalstatistik.stat_12411 LIMIT 10;
+```
+
+Lakekeeper meldet Clients den Speicher als `http://rustfs:9000` (Sicht aus Docker).
+`load_catalog()` setzt außerhalb von Docker deshalb die eigenen `S3_*`-Werte ein;
+andere Werkzeuge brauchen ihren S3-Endpunkt ebenso selbst (siehe Secret oben).
 
 ## Tests
 

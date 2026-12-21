@@ -67,6 +67,13 @@
       {% for d in DATABASES %}<input type="hidden" name="databases" value="{{ d }}">{% endfor %}
       <button class="secondary">Katalog aktualisieren</button>
     </form>
+    <h2 style="margin-top:16px">Silver-Schicht (Iceberg)</h2>
+    {% if silver and silver.ok %}
+      <p class="small">{{ silver.ok }} Dateien in {{ silver.tables }} Iceberg-Tabellen, zuletzt {{ silver.last_loaded | dt }}{% if silver.errors %}, <span class="warn">{{ silver.errors }} mit Fehler</span>{% endif %}</p>
+    {% else %}<p class="muted small">Noch nichts übernommen.</p>{% endif %}
+    {% if last_silver %}<p class="small muted">{{ last_silver }}</p>{% endif %}
+    <p class="small muted">{{ 'Läuft automatisch nach jedem Import.' if silver_auto else 'Automatik aus (STATISTA_SILVER_AUTO=0).' }}</p>
+    <form method="post" action="/silver"><button class="secondary">Jetzt übernehmen</button></form>
   </div>
 </div>
 

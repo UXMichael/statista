@@ -22,6 +22,9 @@ ui = [
     "tzdata>=2026.6",
     "uvicorn>=0.58.0",
 ]
+silver = [
+    "pyiceberg[pyarrow]>=0.12",
+]
 
 [dependency-groups]
 dev = [
@@ -29,6 +32,7 @@ dev = [
     "pandas>=2.2",
     "boto3>=1.35",
     "psycopg[binary]>=3.2",
+    "pyiceberg[pyarrow,sql-sqlite]>=0.12",
 ]
 
 [project.scripts]

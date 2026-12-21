@@ -6,6 +6,7 @@ Schema ``ingest``:
 - ``fetch_log``  ein Eintrag je Tabellenabruf mit S3-Schlüssel
 - ``schedules``  geplante Importe für die Oberfläche
 - ``catalog``    zwischengespeicherter Tabellenkatalog beider Datenbanken
+- ``silver_log`` welche Rohdatei wann in welche Iceberg-Tabelle (Silver) übernommen wurde
 
 :meth:`FetchLog.migrate` legt alles idempotent an und ergänzt neue Spalten in
 bestehenden Datenbanken. Rohdaten selbst liegen nie in Postgres.
@@ -101,6 +102,22 @@ CREATE TABLE IF NOT EXISTS ingest.catalog (
 );
 CREATE INDEX IF NOT EXISTS catalog_search_idx ON ingest.catalog
     USING gin (to_tsvector('german', coalesce(content, '')));
+
+CREATE TABLE IF NOT EXISTS ingest.silver_log (
+    id             bigserial PRIMARY KEY,
+    fetch_id       bigint NOT NULL REFERENCES ingest.fetch_log(id),
+    database       text NOT NULL,
+    table_code     text NOT NULL,
+    iceberg_table  text,
+    mode           text,
+    variant        text,
+    rows           bigint,
+    snapshot_id    bigint,
+    status         text NOT NULL CHECK (status IN ('ok', 'skipped', 'error')),
+    error          text,
+    loaded_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS silver_log_fetch_idx ON ingest.silver_log (fetch_id);
 """
 
 
@@ -181,6 +198,52 @@ class FetchLog:
                         "finished_at = now() WHERE status = 'running'")
             cur.execute("UPDATE ingest.runs SET status = 'cancelled', finished_at = now() "
                         "WHERE status = 'running'")
+
+    # ---------------------------------------------------------------- silver
+    def silver_pending(self, *, retry_errors: bool = False, database: str | None = None,
+                       table: str | None = None, fetch_ids: list[int] | None = None) -> list[dict[str, Any]]:
+        """Erfolgreiche Flatfile-Abrufe, die noch nicht in Silver übernommen wurden (älteste zuerst)."""
+        done = "('ok', 'skipped')" if retry_errors else "('ok', 'skipped', 'error')"
+        sql = ("SELECT f.* FROM ingest.fetch_log f WHERE f.status = 'ok' AND f.format = 'ffcsv' "
+               "AND f.s3_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ingest.silver_log s "
+               f"WHERE s.fetch_id = f.id AND s.status IN {done})")
+        params: list[Any] = []
+        if database:
+            sql += " AND f.database = %s"
+            params.append(database)
+        if table:
+            sql += " AND f.table_code = %s"
+            params.append(table)
+        if fetch_ids is not None:
+            sql += " AND f.id = ANY(%s)"
+            params.append(list(fetch_ids))
+        return self._rows(sql + " ORDER BY f.finished_at, f.id", params)
+
+    def silver_last_full(self, database: str, table: str) -> datetime | None:
+        """Abrufzeit der jüngsten vollständigen Tabelle, die schon in Silver steht."""
+        rows = self._rows(
+            "SELECT max(f.finished_at) AS t FROM ingest.silver_log s JOIN ingest.fetch_log f ON f.id = s.fetch_id "
+            "WHERE s.database = %s AND s.table_code = %s AND s.status = 'ok' AND s.variant IS NULL",
+            (database, table))
+        return rows[0]["t"] if rows else None
+
+    def silver_record(self, fetch_id: int, database: str, table: str, status: str, *,
+                      iceberg_table: str | None = None, mode: str | None = None, variant: str | None = None,
+                      rows: int | None = None, snapshot_id: int | None = None, error: str | None = None) -> None:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO ingest.silver_log (fetch_id, database, table_code, iceberg_table, mode, variant, "
+                "rows, snapshot_id, status, error) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (fetch_id, database, table, iceberg_table, mode, variant, rows, snapshot_id, status, error))
+
+    def silver_summary(self) -> dict[str, Any]:
+        # Je Rohdatei zählt nur der letzte Versuch (ein erneuter Versuch kann einen Fehler beheben)
+        rows = self._rows(
+            "WITH last AS (SELECT DISTINCT ON (fetch_id) * FROM ingest.silver_log ORDER BY fetch_id, id DESC) "
+            "SELECT count(*) FILTER (WHERE status = 'ok') AS ok, count(*) FILTER (WHERE status = 'error') AS errors, "
+            "max(loaded_at) AS last_loaded, count(DISTINCT iceberg_table) FILTER (WHERE status = 'ok') AS tables "
+            "FROM last")
+        return rows[0] if rows else {}
 
     # --------------------------------------------------------------- fetches
     def last_ok(self, database: str, table: str) -> datetime | None:

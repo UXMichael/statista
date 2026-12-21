@@ -6,8 +6,11 @@
 #   docker compose run --rm ingest ingest --months 1 --databases regionalstatistik
 #
 # RustFS-Konsole: http://localhost:9001  (Zugang aus .env)
-# S3-API:         http://localhost:9000  Bucket "raw" (später zusätzlich "warehouse" für Iceberg)
-# PostgreSQL:     localhost:5432, DB "statista" (Schema ingest), DB "iceberg_catalog" (für später)
+# S3-API:         http://localhost:9000  Bucket "raw" (Bronze) und "warehouse" (Silver, Iceberg)
+# PostgreSQL:     localhost:5432, DB "statista" (Schema ingest), DB "iceberg_catalog" (Lakekeeper)
+# Iceberg-REST:   http://localhost:8181/catalog  Warehouse "statista" (Lakekeeper)
+#
+#   docker compose run --rm ingest silver      # neue Rohdateien in die Silver-Schicht übernehmen
 
 name: statista
 
@@ -48,6 +51,39 @@ services:
       timeout: 3s
       retries: 20
 
+  # Iceberg-REST-Katalog. Metadaten in Postgres (DB iceberg_catalog), Dateien in RustFS.
+  # Kein Login: nur an BIND_ADDR (Standard 127.0.0.1) gebunden.
+  lakekeeper-migrate:
+    image: vakamo/lakekeeper:${LAKEKEEPER_VERSION:-v0.13.9}
+    restart: "no"
+    environment: &lakekeeper-env
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/iceberg_catalog
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/iceberg_catalog
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?LAKEKEEPER_ENCRYPTION_KEY in .env setzen}
+      RUST_LOG: info
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  lakekeeper:
+    image: vakamo/lakekeeper:${LAKEKEEPER_VERSION:-v0.13.9}
+    restart: unless-stopped
+    environment: *lakekeeper-env
+    command: ["serve"]
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${LAKEKEEPER_PORT:-8181}:8181"
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+      rustfs:
+        condition: service_healthy
+
   ui:
     build: .
     restart: unless-stopped
@@ -56,12 +92,21 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      lakekeeper:
+        condition: service_healthy
     environment: &app-env
       TZ: ${TZ:-Europe/Berlin}
       S3_ENDPOINT_URL: http://rustfs:9000
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       S3_BUCKET_RAW: ${S3_BUCKET_RAW:-raw}
+      S3_BUCKET_WAREHOUSE: ${S3_BUCKET_WAREHOUSE:-warehouse}
+      ICEBERG_CATALOG_URI: http://lakekeeper:8181/catalog
+      ICEBERG_WAREHOUSE: ${ICEBERG_WAREHOUSE:-statista}
+      # Lakekeeper erreicht RustFS im Docker-Netz unter diesem Namen
+      ICEBERG_S3_ENDPOINT: http://rustfs:9000
+      # Nach jedem Import neue Rohdateien automatisch in die Silver-Schicht übernehmen
+      STATISTA_SILVER_AUTO: ${STATISTA_SILVER_AUTO:-1}
       DATABASE_URL: postgresql://${POSTGRES_USER:-statista}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-statista}
       DESTATIS_TOKEN: ${DESTATIS_TOKEN:-}
       DESTATIS_USER: ${DESTATIS_USER:-}
@@ -87,6 +132,8 @@ services:
       rustfs:
         condition: service_healthy
       postgres:
+        condition: service_healthy
+      lakekeeper:
         condition: service_healthy
     environment: *app-env
     command: ["ingest", "--months", "3"]
