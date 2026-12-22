@@ -35,8 +35,9 @@ from .errors import GenesisError
 
 log = logging.getLogger("statista.energie")
 
-#: Die Firewall der EIA weist die Kennung des GENESIS-Clients ab (403), diese nimmt sie an.
-USER_AGENT = "statista/0.1"
+#: Die Firewall der EIA (Akamai) weist manche Kennungen mit 403 ab, darunter die des
+#: GENESIS-Clients und „statista/0.1“; diese nahm sie im Test (22.12.2026) an.
+USER_AGENT = f"statista-energie/0.1 python-httpx/{httpx.__version__}"
 
 
 class EnergieError(GenesisError):
@@ -81,15 +82,20 @@ class _Client:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
+    #: 429 wiederholen? Bei einem Stundenlimit (EIA) hilft Warten innerhalb des Laufs nicht.
+    retry_rate_limit = True
+
     def _get(self, url: str, **params: Any) -> httpx.Response:
         response = self._http.get(url, params=params or None)
-        # 429 und 5xx wiederholt der Import selbst, alles andere ist endgültig
-        if response.is_error and response.status_code < 500 and response.status_code != 429:
-            hint = " – Schlüssel ungültig oder Abruflimit erreicht" if response.status_code in (401, 403) else ""
-            raise EnergieError(response.status_code, f"{self.label}: HTTP {response.status_code} "
-                                                     f"{response.reason_phrase}{hint}")
+        # 5xx und ggf. 429 wiederholt der Import selbst, alles andere ist endgültig
+        retryable = response.status_code >= 500 or (response.status_code == 429 and self.retry_rate_limit)
+        if response.is_error and not retryable:
+            raise EnergieError(response.status_code, f"{self.label}: {self._reason(response)}")
         response.raise_for_status()
         return response
+
+    def _reason(self, response: httpx.Response) -> str:
+        return f"HTTP {response.status_code} {response.reason_phrase}"
 
     def _load_catalog(self) -> list[dict[str, Any]]:
         raise NotImplementedError
@@ -237,13 +243,33 @@ class EiaClient(_Client):
                         {"RBRTE": "Brent (Nordsee), Spotpreis FOB", "RWTC": "WTI (Cushing, Oklahoma), Spotpreis FOB"}),
     }
     label = "EIA"
+    retry_rate_limit = False
 
     def __init__(self, base_url: str = BASE_URL, *, api_key: str | None = None, timeout: float = 120.0,
                  transport: httpx.BaseTransport | None = None) -> None:
         if not api_key:
             log.warning("EIA: kein EIA_API_KEY gesetzt, nehme DEMO_KEY (wenige Abrufe je Stunde)")
+        self.demo_key = not api_key
         super().__init__(timeout=timeout, transport=transport, headers={"X-Api-Key": api_key or "DEMO_KEY"})
         self.base_url = base_url if base_url.endswith("/") else base_url + "/"
+
+    def _reason(self, response: httpx.Response) -> str:
+        """Firewall, Abruflimit und Schlüsselfehler unterscheiden (alle kommen als 4xx)."""
+        status = f"HTTP {response.status_code}"
+        try:
+            error = response.json().get("error") or {}
+        except ValueError:
+            error = {}
+        code = str(error.get("code") if isinstance(error, dict) else error)
+        if response.status_code == 429 or "RATE_LIMIT" in code or response.headers.get("x-ratelimit-remaining") == "0":
+            return (f"{status}, Abruflimit des Schlüssels erreicht. Später erneut versuchen"
+                    + (" oder einen eigenen Schlüssel als EIA_API_KEY eintragen" if self.demo_key else ""))
+        if "API_KEY" in code:
+            return f"{status}, Schlüssel ungültig oder fehlt ({code}). EIA_API_KEY prüfen"
+        if b"Access Denied" in response.content[:500]:
+            return (f"{status}, von der Firewall der EIA abgewiesen (nicht der Schlüssel). Wahrscheinlich wird "
+                    f"die Kennung „{response.request.headers.get('User-Agent')}“ gesperrt, siehe USER_AGENT in energie.py")
+        return f"{status} {response.reason_phrase}"
 
     @classmethod
     def from_env(cls, **kwargs: Any) -> "EiaClient":
