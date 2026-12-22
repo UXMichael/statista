@@ -334,6 +334,36 @@ Längen unterscheiden sich je Ebene, ein Join über `region_code` genügt. Nur L
 Gemeindeverbände (`GEMVB`) haben keine Grenzen in VG250. Grenzen gelten zum aktuellen
 Gebietsstand; Gebiete, die es nach Gebietsreformen nicht mehr gibt, bleiben ohne Fläche.
 
+### Europakarten (NUTS-Regionen)
+
+Grenzen aus [EuroGlobalMap](https://www.mapsforeurope.org/datasets/euro-global-map) (1:1 Mio.), passend zu den
+Tabellen in `eurostat.*`. Sie dürfen auch kommerziell genutzt werden, wenn auf der Karte die Quelle steht:
+**© EuroGeographics 2026** ([Lizenz](https://www.mapsforeurope.org/licence)). Zugang gibt es kostenlos über
+[Access Data](https://www.mapsforeurope.org/access-data).
+
+```bash
+# Weg 1: Webdienst. Schlüssel aus der E-Mail als EUROGEOGRAPHICS_TOKEN in .env eintragen (nie einchecken)
+docker compose run --rm ingest geo --europa
+# Weg 2: GeoPackage herunterladen und in den Ordner geodaten/ legen (ZIP muss nicht entpackt werden)
+docker compose run --rm ingest geo --europa --datei /geodaten/DATEINAME.zip
+```
+
+| Tabelle | Inhalt |
+|---|---|
+| `geo.europa` | eine Zeile je Region der Ebenen `NUTS0` (Staaten) bis `NUTS3`, Spalten wie `geo.regionen` |
+| `geo.europa_flaechen` | eine Zeile je Teilfläche mit `umriss` für die Polygonkarte |
+
+`region_code` und `region_level` passen direkt zu den Eurostat-Tabellen. Am Ende zeigt der Befehl je
+Eurostat-Tabelle, welche Regionen keine Fläche haben. Kleine Inseln entfallen, die Umrisse sind vereinfacht.
+Überseegebiete (z.B. `FRY`) sind enthalten; für eine reine Europakarte `region_code NOT LIKE 'FRY%'` filtern.
+
+```sql
+SELECT e.region_label, e.year, e.value, f.umriss
+FROM eurostat.nama_10r_2gdp e
+JOIN geo.europa_flaechen f ON f.region_code = e.region_code
+WHERE e.region_level = 'NUTS2' AND e.unit = 'EUR_HAB' AND e.region_code NOT LIKE 'FRY%'
+```
+
 ### Karte in Superset anlegen
 
 1. **SQL → SQL Lab** oder **Datasets → + Dataset**: ein virtuelles Dataset mit den Werten und dem
