@@ -119,6 +119,8 @@ def _ingest(args: argparse.Namespace) -> int:
         print(f"{db}: geplant {st.planned}, gespeichert {st.ok} ({st.bytes / 1e6:.1f} MB), "
               f"aktuell/übersprungen {st.skipped}, keine Daten {st.no_data}, Fehler {st.failed}",
               file=sys.stderr)
+        for line in st.failures:
+            print(f"  {line}", file=sys.stderr)
         failed += st.failed
     return 1 if failed else 0
 

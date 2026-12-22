@@ -249,15 +249,19 @@ class Worker:
             state.migrate()
             run_id = state.start_run(task.databases, None, trigger=f"{task.trigger} (Katalog)")
             self.current_run_id = run_id
-            total = 0
+            total = failed = 0
             status = "ok"
             try:
                 for db in task.databases:
                     throttle = Throttle(self.intervals.get(db, 2.0))
                     with self.client_factory(db) as client:
                         if hasattr(client, "catalog_items"):  # ganzer Katalog in einer Anfrage
-                            total += state.upsert_catalog(db, throttle(client.catalog_items))
-                            state.update_run(run_id, ok=total, tables_planned=total)
+                            try:
+                                total += state.upsert_catalog(db, throttle(client.catalog_items))
+                            except (GenesisError, httpx.HTTPError) as exc:  # übrige Datenbanken trotzdem laden
+                                log.warning("Katalog %s: %s", db, exc)
+                                failed += 1
+                            state.update_run(run_id, ok=total, tables_planned=total, failed=failed)
                             continue
                         # Große Listen brauchen bei beiden Servern Minuten (Regionalstatistik
                         # "12*" ~110 s), daher kleine Präfixe und langer Timeout.
@@ -279,7 +283,7 @@ class Worker:
                             state.update_run(run_id, ok=total, tables_planned=total)
             except Cancelled:
                 status = "cancelled"
-            state.update_run(run_id, ok=total, tables_planned=total, status=status,
+            state.update_run(run_id, ok=total, tables_planned=total, failed=failed, status=status,
                              finished_at=datetime.now(timezone.utc))
             return run_id
         finally:

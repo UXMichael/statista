@@ -153,13 +153,36 @@ def test_eia_errors():
         with pytest.raises(EnergieError, match="Jahreszahl"):
             client.tablefile("rohoel_spot", startyear="neunzehn")
 
-    def forbidden(request):
+
+
+@pytest.mark.parametrize("response, api_key, message", [
+    (httpx.Response(403, text="<HTML><TITLE>Access Denied</TITLE></HTML>"), "x", "Firewall der EIA"),
+    (httpx.Response(429, json={"error": {"code": "OVER_RATE_LIMIT"}}), None, "eigenen Schlüssel"),
+    (httpx.Response(403, json={"error": {"code": "API_KEY_INVALID"}}), "x", "Schlüssel ungültig"),
+    (httpx.Response(403, text="x", headers={"X-Ratelimit-Remaining": "0"}), "x", "Abruflimit"),
+    (httpx.Response(404, text="weg"), "x", "HTTP 404 Not Found"),
+])
+def test_eia_error_messages(response, api_key, message):
+    with EiaClient(api_key=api_key, transport=httpx.MockTransport(lambda r: response)) as client:
+        with pytest.raises(EnergieError, match=message) as exc:  # auch 429 sofort, ohne Wiederholung
+            client.catalog_items()
+    assert exc.value.code == response.status_code
+    assert api_key != "x" or "eigenen Schlüssel" not in str(exc.value)
+
+
+def test_failing_source_does_not_stop_the_run():
+    store, state = MemoryStore(), MemoryState()
+
+    def blocked(request):
         return httpx.Response(403, text="<HTML>Access Denied</HTML>")
 
-    with EiaClient(api_key="x", transport=httpx.MockTransport(forbidden)) as client:
-        with pytest.raises(EnergieError, match="Abruflimit") as exc:
-            client.catalog_items()
-    assert exc.value.code == 403
+    factory = {"eia": lambda: EiaClient(api_key="x", transport=httpx.MockTransport(blocked)),
+               "oilbulletin": lambda: wob_client()}
+    stats = Ingestor(store, state, sleep=lambda s: None).run(
+        ["eia", "oilbulletin"], date(2026, 9, 1), client_factory=lambda db: factory[db](),
+        intervals={"oilbulletin": 0, "eia": 0})
+    assert (stats["eia"].failed, stats["oilbulletin"].ok) == (1, 1)
+    assert "Firewall" in stats["eia"].failures[0]
 
 
 def test_parse_eia():
