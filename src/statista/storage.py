@@ -135,6 +135,10 @@ class RawStore:
         )
         return StoredObject(self.bucket, key, meta_key, len(content), digest)
 
+    def put_file(self, key: str, content: bytes, content_type: str) -> None:
+        """Hilfsdatei unter festem Schlüssel ablegen (überschreibt)."""
+        self.s3.put_object(Bucket=self.bucket, Key=key, Body=content, ContentType=content_type)
+
     def bucket_bytes(self, bucket: str) -> int:
         """Belegter Platz eines Buckets; 0, wenn es ihn noch nicht gibt."""
         from botocore.exceptions import ClientError

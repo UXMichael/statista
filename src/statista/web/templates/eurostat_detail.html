@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_status.html" import run_status %}
+{% block title %}{{ code }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/tabellen?db={{ db }}">← Tabellen</a></p>
+<h1><code>{{ code }}</code> <span class="muted small">{{ DB_LABELS[db] }}</span></h1>
+<div class="card">
+  {% if entry %}
+  <h2>{{ entry.content or code }}</h2>
+  <p class="small">{% if entry.time_range %}Zeitraum: {{ entry.time_range }}{% endif %}
+    {% if entry.value_count %} · {{ '{:,}'.format(entry.value_count).replace(',', '.') }} Werte{% endif %}</p>
+  {% else %}<p class="warn">Nicht im gespeicherten Katalog. Lade den Katalog auf der Übersicht neu oder prüfe den Code.</p>{% endif %}
+  <p class="small"><a href="https://ec.europa.eu/eurostat/databrowser/view/{{ code }}/default/table?lang=de" target="_blank" rel="noopener">Im Eurostat-Datenbrowser ansehen</a>
+    <span class="muted">· Quelle: Eurostat</span></p>
+  {% if excerpt %}<p class="small warn">Der ganze Datensatz ist zu groß. Geholt wird ein fester Ausschnitt: <code>{{ excerpt }}</code></p>
+  {% elif entry and entry.value_count and entry.value_count > max_values %}<p class="small warn">Mehr als {{ '{:,}'.format(max_values).replace(',', '.') }} Werte liefert Eurostat nicht auf einmal. Bitte Jahre eingrenzen.</p>{% endif %}
+</div>
+
+<form method="post" action="/abruf" class="card">
+  <h2>Abrufen</h2>
+  <input type="hidden" name="db" value="{{ db }}">
+  <input type="hidden" name="codes" value="{{ code }}">
+  <div class="row">
+    <label>{{ FILTER_LABELS.startyear }}<input name="startyear" value="1900" style="width:100px"></label>
+    <label>{{ FILTER_LABELS.endyear }}<input name="endyear" style="width:100px"></label>
+    <label>{{ FILTER_LABELS.timeslices }}<input name="timeslices" style="width:100px"></label>
+  </div>
+  <button>Abrufen und speichern</button>
+</form>
+
+<div class="card">
+  <h2>Bisherige Abrufe</h2>
+  {% if history %}
+  <table><tr><th>Zeit</th><th>Status</th><th class="num">Größe</th><th>Ablage</th></tr>
+  {% for h in history %}<tr><td>{{ h.finished_at | dt }}</td><td>{{ run_status(h.status) }}</td><td class="num">{{ h.bytes | bytes if h.bytes else '–' }}</td>
+    <td class="small">{% if h.s3_key %}<a href="/daten/{{ h.id }}/download"><code>{{ h.s3_key }}</code></a>{% else %}<span class="muted">{{ h.error or '' }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Noch nie abgerufen.</p>{% endif %}
+</div>
+{% endblock %}

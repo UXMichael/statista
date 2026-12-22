@@ -37,16 +37,17 @@
     <h2>Geänderte Tabellen importieren</h2>
     <form method="post" action="/import">
       <div class="row">
-        {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" checked> {{ DB_LABELS[d] }}</label>{% endfor %}
+        {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" {{ 'checked' if d in GENESIS_DATABASES }}> {{ DB_LABELS[d] }}</label>{% endfor %}
       </div>
       <div class="row">
         <label>Zeitraum (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
-        <label>Nur Statistik/Tabelle (optional)<input name="selection" placeholder="z.B. 12411*"></label>
+        <label>Nur Statistik/Tabelle (optional)<input name="selection" placeholder="z.B. 12411* oder bip"></label>
         <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="force" value="true"> auch bereits aktuelle neu holen</label>
       </div>
       <button>Jetzt starten</button>
     </form>
     <p class="small muted">Holt alle Tabellen, deren Statistik im Zeitraum aktualisiert wurde, als ganze Zeitreihe.</p>
+    <p class="small muted">Eurostat: ohne Auswahl kommen die Themen {% for t in EUROSTAT_THEMES.values() %}{{ t[0] }}{{ ', ' if not loop.last }}{% endfor %}. Im Auswahlfeld gehen auch einzelne Themen ({% for k in EUROSTAT_THEMES %}<code>{{ k }}</code>{{ ', ' if not loop.last }}{% endfor %}), Codes wie <code>demo_pjan</code> oder Muster wie <code>nama_10*</code>.</p>
   </div>
 
   <div class="card">

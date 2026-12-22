@@ -7,6 +7,8 @@ Python-Client für die GENESIS-Webservices (REST/JSON, Version 2020) von
 | GENESIS-Online (Destatis) | `https://genesis.destatis.de/genesisWS/rest/2020/` |
 | Regionaldatenbank Deutschland | `https://www.regionalstatistik.de/genesisws/rest/2020/` |
 
+Dazu kommen Daten aus ganz Europa von [Eurostat](#eurostat-europa).
+
 Beide Datenbanken laufen auf GENESIS und haben dieselbe API. Beide veröffentlichen
 eine OpenAPI-3.0-Spezifikation (`…/rest/2020/GOJsonApi.json`); Kopien davon liegen in
 `src/statista/specs/`, und der Client liest seine 45 Methoden samt erlaubter
@@ -171,6 +173,49 @@ docker compose up -d
 Die Meldungen „current user cannot be dropped“ und „role … already exists“ beim
 Einspielen sind harmlos. Das Volume `postgres-db` hängt an `/var/lib/postgresql`
 (Layout ab Postgres 18), die Daten liegen darin unter `<Version>/docker`.
+
+## Eurostat (Europa)
+
+Eurostat liefert vergleichbare Daten für die EU, die EFTA-Staaten und Beitrittskandidaten, ohne Anmeldung.
+Der Import nutzt dieselbe Warteschlange, Ablage und Oberfläche wie die deutschen Datenbanken.
+
+```bash
+docker compose run --rm ingest ingest --databases eurostat                     # alle vier Themen
+docker compose run --rm ingest ingest --databases eurostat --selection bip     # ein Thema
+docker compose run --rm ingest ingest --databases eurostat --selection "demo_gind,nama_10*"
+```
+
+| Thema (`--selection`) | Datensätze |
+|---|---|
+| `bevoelkerung` | `demo_pjan` (nach Alter und Geschlecht), `demo_gind` (Bevölkerungsbilanz) |
+| `arbeitsmarkt` | `une_rt_a`, `une_rt_m` (Arbeitslosigkeit jährlich/monatlich), `lfsi_emp_a` (Erwerbstätigkeit), `lfst_r_lfu3rt` (Arbeitslosenquote NUTS 2) |
+| `bip` | `nama_10_gdp`, `nama_10_pc` (pro Kopf), `nama_10r_2gdp` (NUTS 2) |
+| `preise` | `prc_hicp_minr` (Verbraucherpreise, monatlich, nur Ausschnitt) |
+
+- **Themen und einzelne Codes** werden immer geprüft und nur bei neuerem Stand geladen. **Muster** wie
+  `nama_10*` liefern nur Datensätze, die im gewählten Zeitraum aktualisiert wurden.
+- **Größe:** Eurostat liefert höchstens 5 Mio. Werte je Anfrage. Größere Datensätze überspringt der
+  Import. `prc_hicp_minr` (über 22 Mio.) kommt deshalb als fester Ausschnitt: Index 2015=100 und
+  Vorjahresrate für Insgesamt, die 13 Abteilungen, Energie, Nahrungsmittel und Kernrate
+  (`DATASET_KEYS` in `eurostat.py`).
+- **Arbeitsspeicher:** Die Übernahme nach Silver braucht grob 1,3 GB je 1 Mio. Werte (gemessen: 6 GB bei
+  4,5 Mio.). Die Datensätze der vier Themen liegen bei höchstens gut 1 Mio.; Muster können größere treffen.
+- **Filter** gibt es nur nach Jahren.
+- **Großbritannien** fehlt in Datensätzen, die Eurostat seit 2021 neu erstellt oder aktualisiert hat.
+- **Quellenangabe:** „Eurostat“. Die Daten dürfen auch kommerziell genutzt werden, mit einzelnen
+  [Ausnahmen](https://ec.europa.eu/eurostat/help/copyright-notice).
+
+**Silver:** je Datensatz eine Tabelle `eurostat.<code>`, mit denselben Spalten wie unten beschrieben, soweit
+sie passen. `region_code` ist der Eurostat-Code (`DE`, `DE254`), `region_level` ist `NUTS0` (Staat) bis `NUTS3`,
+`AGGREGAT` (EU, Euroraum) oder `SONSTIGE`. Die amtlichen deutschen Schlüssel (`09564`) und die Karten in
+`geo.*` passen dazu nicht direkt. `value_flag` enthält die Eurostat-Kennzeichen, z.B. `p` = vorläufig, `e` = geschätzt.
+
+```sql
+SELECT region_label, year, value FROM iceberg.eurostat.nama_10_pc
+WHERE unit = 'CP_EUR_HAB' AND na_item = 'B1GQ' AND region_level = 'NUTS0' ORDER BY year DESC, value DESC;
+```
+
+Weitere Quellen lassen sich in `src/statista/sources.py` eintragen; dort steht, was ein Client können muss.
 
 ## Silver-Schicht (Iceberg)
 

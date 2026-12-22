@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 import os
 import re
@@ -38,6 +39,8 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
+
+from . import eurostat
 
 log = logging.getLogger("statista.silver")
 
@@ -85,6 +88,8 @@ def column_name(variable_code: str) -> str:
 
 
 def iceberg_table_name(database: str, statistic: str) -> tuple[str, str]:
+    if database == eurostat.DATABASE:  # Datensatzcodes sind schon sprechende Namen (nama_10_gdp)
+        return database, _IDENT.sub("_", statistic.lower())
     return _IDENT.sub("_", database.lower()), f"stat_{_IDENT.sub('_', statistic.lower())}"
 
 
@@ -233,13 +238,19 @@ def to_arrow(parsed: ParsedTable, lineage: dict[str, Any]):
     """Spalten + Herkunft als ``pyarrow.Table`` mit festen Typen."""
     import pyarrow as pa
 
-    n = parsed.rows
     types: dict[str, Any] = {"year": pa.int32(), "value": pa.float64(), "value_seq": pa.int32()}
     arrays, fields = [], []
     for name, values in parsed.columns.items():
         t = types.get(name, pa.string())
         arrays.append(pa.array(values, type=t))
         fields.append(pa.field(name, t, nullable=name not in {"table_code", "row_key"}))
+    return add_lineage(pa.Table.from_arrays(arrays, schema=pa.schema(fields)), lineage)
+
+
+def add_lineage(data: Any, lineage: dict[str, Any]) -> Any:
+    """Herkunftsspalten (Rohdatei, Prüfsumme, Zeiten) an eine ``pyarrow.Table`` anhängen."""
+    import pyarrow as pa
+
     ts = pa.timestamp("us", tz="UTC")
     extra = [
         ("source_database", pa.string(), lineage.get("database")),
@@ -251,9 +262,8 @@ def to_arrow(parsed: ParsedTable, lineage: dict[str, Any]):
         ("loaded_at", ts, lineage.get("loaded_at") or datetime.now(timezone.utc)),
     ]
     for name, t, value in extra:
-        arrays.append(pa.array([value] * n, type=t))
-        fields.append(pa.field(name, t))
-    return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
+        data = data.append_column(pa.field(name, t), pa.repeat(pa.scalar(value, t), data.num_rows))
+    return data
 
 
 # --------------------------------------------------------------------- catalog
@@ -397,7 +407,7 @@ class LoadResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def write_table(catalog: Any, database: str, table_code: str, parsed: ParsedTable, data: Any,
+def write_table(catalog: Any, database: str, table_code: str, parsed: ParsedTable | eurostat.ParsedDataset, data: Any,
                 *, upsert: bool = False) -> LoadResult:
     """Eine umgewandelte Rohdatei in die Iceberg-Tabelle der Statistik schreiben."""
     from pyiceberg.exceptions import NoSuchTableError
@@ -494,6 +504,7 @@ class SilverLoader:
         self.state = state
         self.catalog = catalog
         self.should_stop = should_stop
+        self._codelists: dict[str, dict[str, str]] = {}
 
     def run(self, *, retry_errors: bool = False, database: str | None = None, table: str | None = None,
             fetch_ids: list[int] | None = None) -> SilverStats:
@@ -542,15 +553,39 @@ class SilverLoader:
 
     def load_fetch(self, f: dict[str, Any], variant: str | None = None) -> LoadResult:
         content, _ = self.store.get(f["s3_key"])
+        lineage = {
+            "database": f["database"], "object_key": f["s3_key"], "sha256": f.get("sha256"),
+            "fetch_id": f["id"], "retrieved_at": f.get("finished_at"), "source_updated": f.get("source_updated"),
+        }
+        if f.get("format") == eurostat.FORMAT:
+            dataset = eurostat.parse_sdmx_csv(content, f["table_code"], title=self._title(f["s3_key"], variant),
+                                              labels=self._labels)
+            return write_table(self.catalog, f["database"], f["table_code"], dataset,
+                               add_lineage(dataset.data, lineage), upsert=variant is not None)
         parsed = parse_flatfile(read_flatfile(content), f["table_code"])
         expected = f.get("statistic_code")
         if expected and expected != parsed.statistic:
             parsed.warnings.append(f"Statistik laut Datei {parsed.statistic}, laut Abruf {expected}")
-        data = to_arrow(parsed, {
-            "database": f["database"], "object_key": f["s3_key"], "sha256": f.get("sha256"),
-            "fetch_id": f["id"], "retrieved_at": f.get("finished_at"), "source_updated": f.get("source_updated"),
-        })
+        data = to_arrow(parsed, lineage)
         return write_table(self.catalog, f["database"], f["table_code"], parsed, data, upsert=variant is not None)
+
+    def _labels(self, dimension: str) -> dict[str, str]:
+        """Bezeichnungen eines Eurostat-Merkmals aus dem Rohdaten-Bucket (je Lauf einmal gelesen)."""
+        if dimension not in self._codelists:
+            try:
+                content, _ = self.store.get(eurostat.codelist_key(dimension))
+                self._codelists[dimension] = eurostat.parse_codelist(content)
+            except Exception as exc:  # Bezeichnungen sind Beiwerk, die Codes reichen
+                log.warning("Bezeichnungen zu %s fehlen: %s", dimension, exc)
+                self._codelists[dimension] = {}
+        return self._codelists[dimension]
+
+    def _title(self, key: str, variant: str | None) -> str:
+        meta_key = key.rsplit("/", 1)[0] + (f"/_meta.{variant}.json" if variant else "/_meta.json")
+        try:
+            return json.loads(self.store.get(meta_key)[0]).get("label") or ""
+        except Exception:  # noqa: BLE001 - Titel fehlt, Code reicht
+            return ""
 
 
 # ----------------------------------------------------------------- maintenance

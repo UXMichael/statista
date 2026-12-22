@@ -39,7 +39,7 @@
       <option value="catalog">Tabellenkatalog aktualisieren</option></select></label>
   </div>
   <div class="row">
-    {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" checked> {{ DB_LABELS[d] }}</label>{% endfor %}
+    {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" {{ 'checked' if d in GENESIS_DATABASES }}> {{ DB_LABELS[d] }}</label>{% endfor %}
   </div>
   <div class="row">
     <label>Wann<select name="cron">{% for c, l in presets %}<option value="{{ c }}">{{ l }}</option>{% endfor %}</select></label>
@@ -48,7 +48,7 @@
   <fieldset class="row" style="border:1px solid var(--line);border-radius:8px;padding:10px">
     <legend class="small muted">Für „Geänderte Tabellen“</legend>
     <label>Zeitraum (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
-    <label>Nur Statistik/Tabelle<input name="selection" placeholder="z.B. 12411*"></label>
+    <label>Nur Statistik/Tabelle<input name="selection" placeholder="z.B. 12411* oder bip"></label>
   </fieldset>
   <fieldset style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px">
     <legend class="small muted">Für „Feste Tabellen“</legend>
