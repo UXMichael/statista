@@ -79,6 +79,9 @@ class Worker:
         self.max_storage_gb = float(max_gb) if max_gb else None
         self._stored_checked = 0.0
         self._stored_gb = 0.0
+        self._warehouse_checked: float | None = None
+        self.warehouse_gb = 0.0
+        self._maintained: float | None = None
         self.store_factory = store_factory
         self.state_factory = state_factory
         self.client_factory = client_factory
@@ -118,18 +121,29 @@ class Worker:
             self.pending = [t for t in self.pending if t.id != task_id]
 
     def stored_gb(self, max_age: float = 20.0) -> float:
-        """Summe aller erfolgreich gespeicherten Abrufe in GB (höchstens alle 20 s neu gelesen)."""
+        """Rohdaten (alle 20 s neu gelesen) plus Iceberg-Dateien (alle 10 min) in GB."""
         if time.monotonic() - self._stored_checked > max_age:
             with self.state_factory() as state:
                 self._stored_gb = state.stored_bytes() / 1e9
             self._stored_checked = time.monotonic()
-        return self._stored_gb
+        return self._stored_gb + self._warehouse_size()
+
+    def _warehouse_size(self, max_age: float = 600.0) -> float:
+        now = time.monotonic()
+        if self.silver_auto and (self._warehouse_checked is None or now - self._warehouse_checked > max_age):
+            self._warehouse_checked = now
+            try:
+                bucket = os.environ.get("S3_BUCKET_WAREHOUSE") or "warehouse"
+                self.warehouse_gb = self.store_factory().bucket_bytes(bucket) / 1e9
+            except Exception as exc:  # letzter bekannter Wert gilt weiter
+                log.warning("Größe der Iceberg-Dateien nicht lesbar: %s", exc)
+        return self.warehouse_gb
 
     def _should_stop(self) -> bool:
         if self._cancel.is_set():
             return True
         if self.max_storage_gb and self.stored_gb() >= self.max_storage_gb:
-            self.last_error = (f"Abbruch: Speicher enthält {self._stored_gb:.1f} GB, Obergrenze "
+            self.last_error = (f"Abbruch: Speicher enthält {self.stored_gb():.1f} GB, Obergrenze "
                                f"{self.max_storage_gb:.0f} GB (STATISTA_MAX_STORAGE_GB)")
             log.error(self.last_error)
             return True
@@ -194,12 +208,30 @@ class Worker:
             self.last_silver = stats.summary()
             if stats.failures:
                 self.last_error = f"{stats.summary()}: {stats.failures[0]}"
+            self._maintain()
             return stats
         except Exception as exc:
             self.last_silver = f"Silver fehlgeschlagen: {type(exc).__name__}: {exc}"
             self.last_error = self.last_silver
             log.exception("Silver fehlgeschlagen")
             return None
+
+    def _maintain(self) -> None:
+        """Höchstens einmal täglich alte Iceberg-Stände und verwaiste Dateien entfernen."""
+        from ..silver import maintain_days, maintain_from_env
+
+        if maintain_days() <= 0 or self._cancel.is_set():
+            return
+        if self._maintained is not None and time.monotonic() - self._maintained < 86400:
+            return
+        self._maintained = time.monotonic()
+        try:
+            for line in maintain_from_env():
+                log.info("Bereinigung: %s", line)
+            self._warehouse_checked = None
+        except Exception as exc:
+            self.last_error = f"Bereinigung fehlgeschlagen: {type(exc).__name__}: {exc}"
+            log.exception("Bereinigung fehlgeschlagen")
 
     def current_run(self) -> Any:
         """Run-ID der laufenden Aufgabe (für Fortschrittsanzeige)."""

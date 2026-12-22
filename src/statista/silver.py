@@ -425,7 +425,7 @@ def write_table(catalog: Any, database: str, table_code: str, parsed: ParsedTabl
     data = _align(tbl, data)
     props = {"statista.table": table_code, "statista.source": str(data["source_object_key"][0])}
     if upsert:
-        tbl.upsert(data, join_cols=["table_code", "row_key"], snapshot_properties=props)
+        _merge_partition(tbl, table_code, data, props)
         mode = "upsert"
     else:
         with warnings.catch_warnings():  # "Delete operation did not match any records" beim Erstladen
@@ -434,6 +434,26 @@ def write_table(catalog: Any, database: str, table_code: str, parsed: ParsedTabl
         mode = "overwrite"
     snap = tbl.current_snapshot()
     return LoadResult(ident, mode, data.num_rows, snap.snapshot_id if snap else None, list(parsed.warnings))
+
+
+def _merge_partition(tbl: Any, table_code: str, data: Any, props: dict[str, str]) -> None:
+    """Zeilen mit bekanntem ``row_key`` ersetzen, neue anfügen, alle übrigen behalten.
+
+    ``Table.upsert`` von PyIceberg baut je Zeile einen Filterausdruck, die Laufzeit wächst
+    dadurch überproportional (3.000 Zeilen: 18 s). Hier wird die Partition einmal gelesen,
+    in Arrow zusammengeführt und in einem Snapshot ersetzt; zersplitterte Dateien entstehen nicht.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    from pyiceberg.expressions import EqualTo
+
+    row_filter = EqualTo("table_code", table_code)
+    current = _align(tbl, tbl.scan(row_filter=row_filter).to_arrow())
+    replaced = pc.is_in(current["row_key"], value_set=data["row_key"].combine_chunks())
+    merged = pa.concat_tables([current.filter(pc.invert(replaced)), data])
+    with warnings.catch_warnings():  # noch keine Zeilen dieser Tabelle vorhanden
+        warnings.filterwarnings("ignore", message="Delete operation did not match")
+        tbl.overwrite(merged, overwrite_filter=row_filter, snapshot_properties=props)
 
 
 def _align(tbl: Any, data: Any) -> Any:
@@ -535,12 +555,12 @@ class SilverLoader:
 
 # ----------------------------------------------------------------- maintenance
 def maintain(catalog: Any, *, older_than_days: int = 7, retain_last: int = 3,
-             compact_min_files: int = 8) -> list[str]:
-    """Alte Snapshots ablaufen lassen und zersplitterte Partitionen neu schreiben.
+             compact_min_files: int = 8, orphan_days: float = 7) -> list[str]:
+    """Zersplitterte Partitionen neu schreiben, alte Snapshots ablaufen lassen, verwaiste Dateien löschen.
 
-    Vollabrufe ersetzen ihre Partition ohnehin am Stück; viele kleine Dateien
-    entstehen nur durch Upserts gefilterter Abrufe. Solche Partitionen (ab
-    ``compact_min_files`` Dateien) werden in eine Datei zusammengeschrieben.
+    Partitionen ab ``compact_min_files`` Dateien werden in eine Datei zusammengeschrieben.
+    PyIceberg entfernt abgelaufene Snapshots nur aus den Metadaten; ihre Dateien löscht
+    :func:`remove_orphan_files`, sobald sie älter als ``orphan_days`` sind.
     """
     from pyiceberg.expressions import EqualTo
 
@@ -571,7 +591,72 @@ def maintain(catalog: Any, *, older_than_days: int = 7, retain_last: int = 3,
             if old:
                 tbl.maintenance.expire_snapshots().by_ids(old).commit()
                 report.append(f"{name}: {len(old)} Snapshots abgelaufen")
+            count, size = remove_orphan_files(catalog.load_table(ident), older_than_days=orphan_days)
+            if count:
+                report.append(f"{name}: {count} verwaiste Dateien gelöscht ({size / 1e6:.1f} MB)")
     return report
+
+
+def _snapshot_files(tbl: Any) -> set[str]:
+    """Manifeste, Daten- und Löschdateien aller noch vorhandenen Snapshots."""
+    files: set[str] = set()
+    for snap in tbl.metadata.snapshots:
+        files.add(snap.manifest_list)
+        for manifest in snap.manifests(tbl.io):
+            files.add(manifest.manifest_path)
+            for entry in manifest.fetch_manifest_entry(tbl.io, discard_deleted=True):
+                files.add(entry.data_file.file_path)
+    return files
+
+
+def remove_orphan_files(tbl: Any, *, older_than_days: float = 7) -> tuple[int, int]:
+    """Dateien im Tabellenverzeichnis löschen, die kein Snapshot mehr braucht; liefert (Anzahl, Bytes).
+
+    Jüngere Dateien bleiben liegen: Sie können zu einem Schreibvorgang gehören, der noch läuft.
+    Zur Sicherheit wird nichts gelöscht, wenn benötigte Dateien in der Auflistung fehlen,
+    denn dann passen Pfade und Auflistung nicht zusammen.
+    """
+    from pyarrow.fs import FileSelector, FileType
+
+    location = tbl.metadata.location.rstrip("/")
+    scheme, netloc, root = tbl.io.parse_location(location)
+    fs = tbl.io.fs_by_scheme(scheme, netloc)
+    listed = {f.path: f for f in fs.get_file_info(FileSelector(root, recursive=True, allow_not_found=True))
+              if f.type == FileType.File}
+    # Erst auflisten, dann den aktuellen Stand lesen: Schreibt gerade jemand, fehlen dessen
+    # Dateien in ``listed`` und es wird abgebrochen statt gelöscht.
+    tbl.refresh()
+    path_of = lambda uri: tbl.io.parse_location(uri)[2]  # noqa: E731
+    needed = {path_of(p) for p in _snapshot_files(tbl)}
+    missing = needed - listed.keys()
+    if missing:
+        log.warning("%s: %d benötigte Dateien nicht unter %s gefunden, räume nicht auf",
+                    ".".join(tbl.name()), len(missing), location)
+        return 0, 0
+    meta = tbl.metadata
+    needed |= {path_of(p) for p in (
+        tbl.metadata_location, *(e.metadata_file for e in meta.metadata_log),
+        *(s.statistics_path for s in (*meta.statistics, *meta.partition_statistics)))}
+    cutoff = datetime.now(timezone.utc) - timedelta(days=older_than_days)
+    count = size = 0
+    for path, info in listed.items():
+        if path in needed or info.mtime is None or info.mtime >= cutoff:
+            continue
+        fs.delete_file(path)
+        count += 1
+        size += info.size or 0
+    return count, size
+
+
+def maintain_from_env() -> list[str]:
+    """Bereinigung mit ``STATISTA_MAINTAIN_DAYS`` (Standard 7 Tage) auf dem Katalog aus der Umgebung."""
+    days = maintain_days()
+    return maintain(load_catalog(), older_than_days=int(days), orphan_days=max(days, 1))
+
+
+def maintain_days() -> float:
+    """Aufbewahrung alter Stände in Tagen; 0 schaltet die automatische Bereinigung ab."""
+    return float(os.environ.get("STATISTA_MAINTAIN_DAYS") or 7)
 
 
 def silver_enabled() -> bool:
@@ -595,4 +680,5 @@ def run_from_env(*, retry_errors: bool = False, database: str | None = None, tab
 
 
 __all__ = ["SilverLoader", "SilverValidationError", "parse_flatfile", "read_flatfile", "to_arrow",
-           "write_table", "load_catalog", "ensure_warehouse", "maintain", "run_from_env"]
+           "write_table", "load_catalog", "ensure_warehouse", "maintain", "maintain_from_env",
+           "remove_orphan_files", "run_from_env"]

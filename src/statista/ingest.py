@@ -43,6 +43,8 @@ DEFAULT_INTERVAL = {"destatis": 1.0, "regionalstatistik": 3.0}
 #: GENESIS-Codes, die "keine Daten für diese Tabelle" bedeuten.
 NO_DATA_CODES = {104, 7000}
 JOB_REQUIRED_CODE = 98
+#: Ab diesem Startjahr gilt ein Abruf als ganze Zeitreihe.
+FULL_STARTYEAR = 1900
 
 
 @dataclass
@@ -152,8 +154,16 @@ class Cancelled(Exception):
 
 
 def _variant(params: dict[str, Any]) -> str | None:
-    """Kurzer Hash für Abrufe mit Filtern, damit sie Vollabrufe nicht überschreiben."""
-    filters = {k: v for k, v in params.items() if k != "startyear" and v not in (None, "")}
+    """Kurzer Hash für Abrufe mit Filtern, damit sie Vollabrufe nicht überschreiben.
+
+    Vollständig ist nur ein Abruf ab ``FULL_STARTYEAR``. Ein späteres Startjahr liefert
+    ebenso nur einen Ausschnitt wie ein fehlendes (GENESIS schickt dann die jüngsten Jahre).
+    """
+    filters = {k: v for k, v in params.items()
+               if k not in {"startyear", "job", "result"} and v not in (None, "")}
+    startyear = str(params.get("startyear") or "")
+    if not (startyear.isdigit() and int(startyear) <= FULL_STARTYEAR):
+        filters["startyear"] = startyear or "server"
     if not filters:
         return None
     raw = json.dumps(filters, sort_keys=True, default=str)
@@ -164,7 +174,7 @@ def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, base_ur
            params: dict[str, Any] | None = None):
     params = params or {}
     ext = f"{fmt}.zip" if result.is_zip else fmt.replace("ffcsv", "ffcsv.csv")
-    variant = _variant({k: v for k, v in params.items() if k not in {"job", "result"}})
+    variant = _variant(params)
     return store.put_raw(
         ref.database, ref.statistic, ref.table, result.content,
         extension=ext, content_type=result.content_type or "application/octet-stream",
@@ -188,7 +198,7 @@ class Ingestor:
     """
 
     def __init__(self, store: RawStore, state: FetchLog, *, fmt: str = "ffcsv",
-                 job_wait: float = 1800.0, startyear: int | None = 1900,
+                 job_wait: float = 1800.0, startyear: int | None = FULL_STARTYEAR,
                  params: dict[str, Any] | None = None, trigger: str = "cli",
                  should_stop: Callable[[], bool] = lambda: False,
                  sleep: Callable[[float], None] = time.sleep) -> None:
@@ -199,6 +209,7 @@ class Ingestor:
         # Ohne startyear liefert GENESIS nur die jüngsten Jahre; 1900 = gesamte Zeitreihe
         self.params: dict[str, Any] = {"startyear": startyear} if startyear else {}
         self.params.update({k: v for k, v in (params or {}).items() if v not in (None, "")})
+        self.variant = _variant(self.params)
         self.trigger = trigger
         self.should_stop = should_stop
         self._sleep = sleep
@@ -277,7 +288,7 @@ class Ingestor:
                     self._count(stats, "skipped")
                     continue
                 fetch_id = self.state.begin(run_id, ref.database, ref.statistic, ref.table,
-                                            ref.source_updated, self.fmt)
+                                            ref.source_updated, self.fmt, variant=self.variant)
                 try:
                     result = throttle(lambda: client.tablefile(ref.table, format=self.fmt,
                                                                wait_for_job=False, **self.params))
@@ -311,7 +322,7 @@ class Ingestor:
         self._progress()
 
     def _is_current(self, ref: TableRef) -> bool:
-        last = self.state.last_ok(ref.database, ref.table)
+        last = self.state.last_ok(ref.database, ref.table, self.variant)
         if last is None:
             return False
         return ref.source_updated is None or last.date() >= ref.source_updated

@@ -135,6 +135,19 @@ class RawStore:
         )
         return StoredObject(self.bucket, key, meta_key, len(content), digest)
 
+    def bucket_bytes(self, bucket: str) -> int:
+        """Belegter Platz eines Buckets; 0, wenn es ihn noch nicht gibt."""
+        from botocore.exceptions import ClientError
+
+        total = 0
+        try:
+            for page in self.s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
+                total += sum(o["Size"] for o in page.get("Contents", []))
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") not in {"NoSuchBucket", "404"}:
+                raise
+        return total
+
     def get(self, key: str) -> tuple[bytes, str]:
         obj = self.s3.get_object(Bucket=self.bucket, Key=key)
         return obj["Body"].read(), obj.get("ContentType", "application/octet-stream")

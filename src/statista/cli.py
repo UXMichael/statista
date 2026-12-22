@@ -61,11 +61,11 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("silver", help="Neue Rohdateien in die Silver-Schicht (Iceberg) übernehmen")
     s.add_argument("action", nargs="?", default="load", choices=["load", "setup", "maintain"],
                    help="load (Standard): übernehmen; setup: Lakekeeper/Warehouse einrichten; "
-                        "maintain: Snapshots ablaufen lassen und verdichten")
+                        "maintain: verdichten, Snapshots ablaufen lassen, verwaiste Dateien löschen")
     s.add_argument("--database", help="Nur diese Datenbank")
     s.add_argument("--table", help="Nur diese Tabelle")
     s.add_argument("--retry-errors", action="store_true", help="Fehlgeschlagene Dateien erneut versuchen")
-    s.add_argument("--older-than-days", type=int, default=7, help="maintain: Snapshots älter als N Tage")
+    s.add_argument("--older-than-days", type=int, default=7, help="maintain: Snapshots und verwaiste Dateien älter als N Tage (Dateien mindestens 1 Tag)")
     s.add_argument("-v", "--verbose", action="store_true")
 
     geo = sub.add_parser("geo", help="Gebietsgrenzen (BKG VG250) für Karten nach Iceberg laden (geo.regionen)")
@@ -124,7 +124,8 @@ def _silver(args: argparse.Namespace) -> int:
         print(f"Warehouse bereit: {silver.ensure_warehouse()}", file=sys.stderr)
         return 0
     if args.action == "maintain":
-        for line in silver.maintain(silver.load_catalog(), older_than_days=args.older_than_days):
+        for line in silver.maintain(silver.load_catalog(), older_than_days=args.older_than_days,
+                                    orphan_days=max(args.older_than_days, 1)):
             print(line, file=sys.stderr)
         return 0
     stats = silver.run_from_env(retry_errors=args.retry_errors, database=args.database, table=args.table)

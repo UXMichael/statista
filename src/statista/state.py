@@ -68,6 +68,11 @@ UPDATE ingest.runs r SET bytes = coalesce((SELECT sum(f.bytes) FROM ingest.fetch
 ALTER TABLE ingest.runs ALTER COLUMN bytes SET DEFAULT 0;
 ALTER TABLE ingest.runs ALTER COLUMN bytes SET NOT NULL;
 ALTER TABLE ingest.runs ADD COLUMN IF NOT EXISTS error   text;
+-- Gefilterte Abrufe (nur ein Kreis, nur einige Jahre …) tragen den Hash ihrer Filter; NULL = ganze Tabelle.
+-- Ältere Einträge bekommen ihn aus dem Dateinamen <tabelle>.<hash>.<format>
+ALTER TABLE ingest.fetch_log ADD COLUMN IF NOT EXISTS variant text;
+UPDATE ingest.fetch_log SET variant = substring(s3_key from '[.]([0-9a-f]{8})[.][^/]+$')
+    WHERE variant IS NULL AND s3_key ~ '[.][0-9a-f]{8}[.][^/]+$';
 
 
 CREATE OR REPLACE VIEW ingest.latest_fetch AS
@@ -246,23 +251,24 @@ class FetchLog:
         return rows[0] if rows else {}
 
     # --------------------------------------------------------------- fetches
-    def last_ok(self, database: str, table: str) -> datetime | None:
+    def last_ok(self, database: str, table: str, variant: str | None = None) -> datetime | None:
+        """Letzter erfolgreicher Abruf mit genau diesen Filtern (``None`` = ganze Tabelle)."""
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT max(finished_at) FROM ingest.fetch_log "
-                "WHERE database = %s AND table_code = %s AND status = 'ok'",
-                (database, table),
+                "WHERE database = %s AND table_code = %s AND status = 'ok' AND variant IS NOT DISTINCT FROM %s",
+                (database, table, variant),
             )
             row = cur.fetchone()
         return row[0] if row else None
 
     def begin(self, run_id: uuid.UUID, database: str, statistic: str | None, table: str,
-              source_updated: date | None, format: str) -> int:
+              source_updated: date | None, format: str, variant: str | None = None) -> int:
         with self.conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO ingest.fetch_log (run_id, database, statistic_code, table_code, "
-                "source_updated, format, status) VALUES (%s, %s, %s, %s, %s, %s, 'running') RETURNING id",
-                (run_id, database, statistic, table, source_updated, format),
+                "source_updated, format, variant, status) VALUES (%s, %s, %s, %s, %s, %s, %s, 'running') RETURNING id",
+                (run_id, database, statistic, table, source_updated, format, variant),
             )
             return cur.fetchone()[0]
 

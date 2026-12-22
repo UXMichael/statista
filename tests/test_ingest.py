@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from statista import GenesisClient
-from statista.ingest import Ingestor, Throttle, discover, since_from_months
+from statista.ingest import Ingestor, Throttle, _variant, discover, since_from_months
 from statista.storage import RawStore, S3Settings, raw_key
 
 
@@ -55,12 +55,12 @@ class FakeLog:
     def update_run(self, run_id, **fields):
         self.runs[run_id].update(fields)
 
-    def last_ok(self, database, table):
-        return self.last.get((database, table))
+    def last_ok(self, database, table, variant=None):
+        return self.last.get((database, table, variant) if variant else (database, table))
 
-    def begin(self, run_id, database, statistic, table, source_updated, format):
+    def begin(self, run_id, database, statistic, table, source_updated, format, variant=None):
         fid = len(self.rows) + 1
-        self.rows[fid] = {"table": table, "statistic": statistic}
+        self.rows[fid] = {"table": table, "statistic": statistic, "variant": variant}
         return fid
 
     def finish(self, fetch_id, status, **kw):
@@ -156,3 +156,25 @@ def test_throttle_does_not_retry_client_errors():
 
     with pytest.raises(httpx.HTTPStatusError):
         Throttle(0, sleep=lambda s: None)(bad)
+
+
+def test_variant_marks_everything_but_the_full_time_series():
+    assert _variant({"startyear": 1900}) is None and _variant({"startyear": "1900", "job": True, "result": "x"}) is None
+    assert _variant({"startyear": 2020})  # nur ein Ausschnitt
+    assert _variant({})  # ohne Startjahr liefert GENESIS nur die jüngsten Jahre
+    assert _variant({"startyear": 1900, "regionalkey": "09*"}) != _variant({"startyear": 2020, "regionalkey": "09*"})
+
+
+def test_filtered_fetch_does_not_count_as_full_fetch():
+    calls, state = [], FakeLog()
+    store = RawStore(S3Settings(bucket="raw"), client=FakeS3())
+    filtered = Ingestor(store, state, params={"regionalkey": "09564"}, sleep=lambda s: None)
+    # Nur der gefilterte Abruf ist jünger als die letzte Aktualisierung (18.12.2026)
+    state.last[("destatis", "61111-0001", filtered.variant)] = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    run = dict(client_factory=lambda db: make_client(calls), intervals={"destatis": 0}, selection="")
+    Ingestor(store, state, sleep=lambda s: None).run(["destatis"], date(2026, 9, 20), **run)
+    assert "61111-0001" in {r["table"] for r in state.rows.values() if r["variant"] is None}
+    # Derselbe Filter noch einmal: aktuell
+    before = len([r for r in state.rows.values() if r["table"] == "61111-0001"])
+    filtered.run(["destatis"], date(2026, 9, 20), **run)
+    assert len([r for r in state.rows.values() if r["table"] == "61111-0001"]) == before
