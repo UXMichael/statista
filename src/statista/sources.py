@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from . import eurostat
+from . import energie, eurostat
 from .client import DATABASES as GENESIS_DATABASES
 from .client import GenesisClient
 
@@ -32,12 +32,17 @@ SOURCES: dict[str, Source] = {
     "destatis": Source("Destatis (GENESIS-Online)", 1.0),
     "regionalstatistik": Source("Regionalstatistik", 3.0),
     eurostat.DATABASE: Source("Eurostat (Europa)", 1.0, eurostat.FORMAT),
+    energie.OilBulletinClient.DATABASE: Source("EU Weekly Oil Bulletin (Kraftstoff- und Heizölpreise)", 2.0,
+                                               energie.OilBulletinClient.FORMAT),
+    energie.EiaClient.DATABASE: Source("EIA (Rohöl-Spotpreise Brent/WTI)", 1.0, energie.EiaClient.FORMAT),
 }
 
 
 def open_client(name: str) -> Any:
     if name == eurostat.DATABASE:
         return eurostat.EurostatClient.from_env()
+    if name in energie.SOURCES:
+        return energie.SOURCES[name]()
     return GenesisClient.from_env(name)
 
 

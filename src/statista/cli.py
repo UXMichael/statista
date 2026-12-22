@@ -45,13 +45,13 @@ def _parser() -> argparse.ArgumentParser:
 
     i = sub.add_parser("ingest", help="Geänderte Tabellen als Rohdaten in S3 ablegen (Status in Postgres)")
     i.add_argument("--databases", default="destatis,regionalstatistik",
-                   help="Kommagetrennt: destatis, regionalstatistik, eurostat "
+                   help="Kommagetrennt: destatis, regionalstatistik, eurostat, oilbulletin, eia "
                         "(Standard: die beiden deutschen; --db wird hier ignoriert)")
     g = i.add_mutually_exclusive_group()
     g.add_argument("--since", help="Stichtag tt.mm.jjjj oder jjjj-mm-tt")
     g.add_argument("--months", type=int, default=3, help="Zeitraum in Monaten (Standard 3)")
     i.add_argument("--selection", default="", help="Filter auf Statistik-/Tabellencode, z.B. 12411*; bei eurostat "
-                   "Themen (bevoelkerung, arbeitsmarkt, bip, preise), Codes oder Muster (nama_10*)")
+                   "Themen (bevoelkerung, arbeitsmarkt, bip, preise, energie), Codes oder Muster (nama_10*)")
     i.add_argument("--format", default="ffcsv", choices=["ffcsv", "csv", "datencsv", "xlsx"])
     i.add_argument("--startyear", type=int, default=1900,
                    help="Ab welchem Jahr (Standard 1900 = ganze Zeitreihe; 0 = Server-Standard, nur jüngste Jahre)")

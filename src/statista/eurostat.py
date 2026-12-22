@@ -39,12 +39,14 @@ FORMAT = "sdmxcsv"
 #: Größere Datensätze lehnt der Server ab (EXTRACTION_TOO_BIG).
 MAX_VALUES = 5_000_000
 
-#: Themen für den Import „geänderte Tabellen“; ohne Auswahl werden alle vier geholt.
+#: Themen für den Import „geänderte Tabellen“; ohne Auswahl werden alle geholt.
 THEMES: dict[str, tuple[str, list[str]]] = {
     "bevoelkerung": ("Bevölkerung", ["demo_pjan", "demo_gind"]),
     "arbeitsmarkt": ("Arbeitsmarkt", ["une_rt_a", "une_rt_m", "lfsi_emp_a", "lfst_r_lfu3rt"]),
     "bip": ("BIP", ["nama_10_gdp", "nama_10_pc", "nama_10r_2gdp"]),
     "preise": ("Preise", ["prc_hicp_minr"]),
+    # Strom (204/205) und Gas (202/203) für Haushalte und Nicht-Haushalte, halbjährlich
+    "energie": ("Energiepreise", ["nrg_pc_204", "nrg_pc_205", "nrg_pc_202", "nrg_pc_203"]),
 }
 
 #: Feste Ausschnitte für Datensätze, die als Ganzes zu groß sind (SDMX-Schlüssel, leer = alle).

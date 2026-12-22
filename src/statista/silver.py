@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import eurostat
+from . import energie, eurostat
 
 log = logging.getLogger("statista.silver")
 
@@ -88,7 +88,7 @@ def column_name(variable_code: str) -> str:
 
 
 def iceberg_table_name(database: str, statistic: str) -> tuple[str, str]:
-    if database == eurostat.DATABASE:  # Datensatzcodes sind schon sprechende Namen (nama_10_gdp)
+    if database == eurostat.DATABASE or database in energie.SOURCES:  # Codes sind sprechende Namen (nama_10_gdp)
         return database, _IDENT.sub("_", statistic.lower())
     return _IDENT.sub("_", database.lower()), f"stat_{_IDENT.sub('_', statistic.lower())}"
 
@@ -560,6 +560,10 @@ class SilverLoader:
         if f.get("format") == eurostat.FORMAT:
             dataset = eurostat.parse_sdmx_csv(content, f["table_code"], title=self._title(f["s3_key"], variant),
                                               labels=self._labels)
+            return write_table(self.catalog, f["database"], f["table_code"], dataset,
+                               add_lineage(dataset.data, lineage), upsert=variant is not None)
+        if f.get("format") in energie.FORMATS:
+            dataset = energie.parse(f["format"], content, f["table_code"], title=self._title(f["s3_key"], variant))
             return write_table(self.catalog, f["database"], f["table_code"], dataset,
                                add_lineage(dataset.data, lineage), upsert=variant is not None)
         parsed = parse_flatfile(read_flatfile(content), f["table_code"])

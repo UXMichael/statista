@@ -132,6 +132,7 @@ services:
       REGIONALSTATISTIK_USER: ${REGIONALSTATISTIK_USER:-}
       REGIONALSTATISTIK_PWD: ${REGIONALSTATISTIK_PWD:-}
       EUROSTAT_LANGUAGE: ${EUROSTAT_LANGUAGE:-de}
+      EIA_API_KEY: ${EIA_API_KEY:-}
       # Geplante Importe halten an, wenn auf dem Datenträger von rustfs-data weniger frei ist
       STATISTA_DISK_CHECK_PATH: /rustfs-data
       STATISTA_MIN_FREE_GB: ${STATISTA_MIN_FREE_GB:-10}
