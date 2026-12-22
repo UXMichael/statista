@@ -202,7 +202,6 @@ services:
 
   ingest:
     build: .
-    # Gleiches Image wie ingest: "up --build" baut nur ui, ingest liefe sonst mit altem Code
     image: statista-app:local
     profiles: ["ingest"]
     depends_on:
