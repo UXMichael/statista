@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from . import energie, eurostat, ezb
+from . import energie, eurostat, ezb, smard
 from .client import DATABASES as GENESIS_DATABASES
 from .client import GenesisClient
 
@@ -84,6 +84,11 @@ SOURCES: dict[str, Source] = {
         description="Spotpreise Brent und WTI je Handelstag seit 1986/87 (Schlüssel in EIA_API_KEY).",
         attribution=energie.ATTRIBUTION[energie.EiaClient.DATABASE], link="https://www.eia.gov/opendata/",
         filters=YEARS),
+    smard.DATABASE: Source(
+        "SMARD Strommarkt", 0.5, smard.FORMAT, group="Energie",
+        description="Bundesnetzagentur: Day-Ahead-Strompreise von 16 Gebotszonen, Stromerzeugung je Energieträger "
+                    "und Verbrauch in Deutschland. " + smard.LICENSE_NOTE,
+        attribution=smard.ATTRIBUTION, link="https://www.smard.de/", filters=YEARS),
     ezb.DATABASE: Source(
         "EZB Wechselkurse", 1.0, ezb.FORMAT, group="Finanzen",
         description="Euro-Referenzkurse von rund 30 Währungen, täglich und als Monatsdurchschnitt seit 1999.",
@@ -99,6 +104,8 @@ def grouped() -> list[tuple[str, list[tuple[str, Source]]]]:
 def open_client(name: str) -> Any:
     if name == eurostat.DATABASE:
         return eurostat.EurostatClient.from_env()
+    if name == smard.DATABASE:
+        return smard.SmardClient.from_env()
     if name == ezb.DATABASE:
         return ezb.EzbClient.from_env()
     if name in energie.SOURCES:

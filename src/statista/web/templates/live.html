@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+{% block title %}Live-Daten{% endblock %}
+{% block head %}
+<style>
+  .viz { --s1:#257de0; --s2:#f47230; --s3:#00b894; --grid:#e7e7e7; --axis:#c2c2c2; --ref:#666666; }
+  @media (prefers-color-scheme: dark) {
+    .viz { --s1:#338ced; --s2:#e76624; --s3:#00a888; --grid:#303030; --axis:#474747; --ref:#9c9c9c; } }
+  .live-head { display:flex; justify-content:space-between; align-items:end; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  .live-head h1 { margin:0; }
+  .live-grid { display:grid; gap:18px; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); }
+  .live-grid .wide { grid-column: 1 / -1; }
+  @media (max-width: 560px) { .live-grid { grid-template-columns: 1fr; } }
+  .card-head { display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap; }
+  .tiles { display:flex; gap:28px; flex-wrap:wrap; margin:6px 0 14px; }
+  .tile .label { font-size:13px; color:var(--muted); }
+  .tile .value { font-size:28px; font-weight:650; line-height:1.15; }
+  .tile .value.sm { font-size:20px; }
+  .tile .sub { font-size:13px; color:var(--muted); }
+  .chart { position:relative; width:100%; }
+  .chart svg { display:block; width:100%; overflow:visible; }
+  .chart text { font-size:11px; fill:var(--muted); }
+  .chart .endlabel { font-size:12px; fill:var(--text); font-weight:600; }
+  .tip { position:absolute; pointer-events:none; background:var(--card); border:1px solid var(--line); border-radius:6px;
+         padding:6px 9px; font-size:12px; line-height:1.4; box-shadow:0 2px 8px rgba(0,0,0,.12); white-space:nowrap; display:none; z-index:2; }
+  .tip .k { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:2px 0 6px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .foot { margin-top:10px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .stale { color:var(--warn); font-size:13px; margin:4px 0; }
+  .bars { display:grid; grid-template-columns: max-content 1fr; gap:4px 10px; align-items:center; font-size:13px; }
+  .bars .track { display:flex; align-items:center; gap:6px; height:16px; }
+  .bars .bar { height:16px; border-radius:0 4px 4px 0; min-width:2px; flex:none; }
+  .bars .val { font-size:12px; color:var(--text); white-space:nowrap; font-variant-numeric: tabular-nums; }
+  .delta { font-variant-numeric: tabular-nums; }
+  td .spark { display:block; }
+  .loading { color:var(--muted); padding:30px 0; text-align:center; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="live-head">
+  <div>
+    <h1>Live-Daten</h1>
+    <div class="muted small">Direkt von den Schnittstellen, so aktuell wie die freien Quellen es erlauben: Strompreise je Viertelstunde
+      (für morgen ab etwa 13 Uhr), Strommix mit 1–2 Stunden Verzug, EZB-Kurse einmal je Arbeitstag, Rohöl je Handelstag mit einigen Tagen Verzug.</div>
+  </div>
+  <div class="small muted"><span id="updated">–</span> · <button class="secondary" id="reload" type="button">Jetzt aktualisieren</button></div>
+</div>
+
+<div class="live-grid viz">
+  <section class="card wide" id="p-strompreis">
+    <div class="card-head">
+      <h2>Day-Ahead-Strompreis</h2>
+      <label class="small muted">Gebotszone
+        <select id="zone"><option value="DE-LU">Deutschland/Luxemburg</option></select></label>
+    </div>
+    <div class="body"><div class="loading">Lade …</div></div>
+  </section>
+
+  <section class="card" id="p-strommix">
+    <h2>Strommix Deutschland</h2>
+    <div class="body"><div class="loading">Lade …</div></div>
+  </section>
+
+  <section class="card" id="p-oel">
+    <h2>Rohöl (Spotpreis)</h2>
+    <div class="body"><div class="loading">Lade …</div></div>
+  </section>
+
+  <section class="card wide" id="p-devisen">
+    <h2>Euro-Referenzkurse</h2>
+    <div class="body"><div class="loading">Lade …</div></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const REFRESH_MS = 60000;
+  const nf = (d) => new Intl.NumberFormat('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const fmt = (v, d = 2) => v == null ? '–' : nf(d).format(v);
+  const pct = (v, d = 2) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '±') + nf(d).format(Math.abs(v * 100)) + ' %';
+  const arrow = (v) => v == null ? '' : v > 0 ? '▲ ' : v < 0 ? '▼ ' : '';
+  const tz = {timeZone: 'Europe/Berlin'};
+  const dt = (ms, o) => new Date(ms).toLocaleString('de-DE', {...tz, ...o});
+  const time = (ms) => dt(ms, {hour: '2-digit', minute: '2-digit'});
+  const dayTime = (ms) => dt(ms, {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  const dateDe = (iso) => iso ? new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso).toLocaleDateString('de-DE', {...tz, day: '2-digit', month: '2-digit', year: 'numeric'}) : '–';
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const niceTicks = (min, max, count = 4) => {
+    if (min === max) { min -= 1; max += 1; }
+    const raw = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+    const ticks = [];
+    for (let v = Math.floor(min / step) * step; v <= max + step * 0.001; v += step) ticks.push(+v.toFixed(10));
+    if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);
+    return ticks;
+  };
+
+  /* Linien-Diagramm: eine y-Achse, Fadenkreuz mit Tooltip, Namen am Linienende.
+     series: [{name, color, points: [[x, y]]}], opts: {height, step, xFmt, tipX, yFmt, refs, zero, area, endLabels} */
+  function lineChart(box, series, opts) {
+    const draw = () => {
+      box.innerHTML = '';
+      const W = Math.max(box.clientWidth, 280), H = opts.height || 220;
+      const m = {t: 10, r: opts.endLabels ? 70 : 12, b: 24, l: 46};
+      const all = series.flatMap((s) => s.points.filter((p) => p[1] != null));
+      if (!all.length) { box.textContent = 'Keine Werte'; return; }
+      const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+      let x0 = Math.min(...xs), x1 = Math.max(...xs);
+      if (opts.step) x1 += opts.step;
+      const ticks = niceTicks(opts.zero ? Math.min(0, ...ys) : Math.min(...ys), Math.max(...ys));
+      const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+      const X = (x) => m.l + (x - x0) / (x1 - x0 || 1) * (W - m.l - m.r);
+      const Y = (y) => H - m.b - (y - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
+      const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': opts.label || ''}, box);
+      for (const t of ticks) {
+        el('line', {x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), stroke: t === 0 && y0 < 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1}, svg);
+        el('text', {x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end'}, svg).textContent = (opts.yFmt || ((v) => fmt(v, 0)))(t);
+      }
+      el('line', {x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: 'var(--axis)'}, svg);
+      const nX = Math.max(2, Math.floor((W - m.l - m.r) / 90));
+      for (let i = 0; i <= nX; i++) {
+        const x = x0 + (x1 - x0) * i / nX;
+        el('text', {x: X(x), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === nX ? 'end' : 'middle'}, svg).textContent = opts.xFmt(x);
+      }
+      for (const r of opts.refs || []) {
+        if (r.x < x0 || r.x > x1) continue;
+        el('line', {x1: X(r.x), x2: X(r.x), y1: m.t, y2: H - m.b, stroke: 'var(--ref)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}, svg);
+        el('text', {x: X(r.x) + 4, y: m.t + 10, style: 'fill:var(--ref)'}, svg).textContent = r.label;
+      }
+      for (const s of series) {
+        const pts = s.points.filter((p) => p[1] != null);
+        if (!pts.length) continue;
+        let d = '';
+        pts.forEach((p, i) => {
+          const x = X(p[0]), y = Y(p[1]);
+          if (opts.step) d += (i ? `L${x},${y}` : `M${x},${y}`) + `L${X(p[0] + opts.step)},${y}`;
+          else d += (i ? 'L' : 'M') + `${x},${y}`;
+        });
+        if (opts.area) {
+          const base = Y(Math.max(y0, 0));
+          const last = opts.step ? pts[pts.length - 1][0] + opts.step : pts[pts.length - 1][0];
+          el('path', {d: `${d}L${X(last)},${base}L${X(pts[0][0])},${base}Z`, fill: s.color, 'fill-opacity': 0.1, stroke: 'none'}, svg);
+        }
+        el('path', {d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}, svg);
+        if (opts.endLabels) {
+          const lp = pts[pts.length - 1];
+          el('circle', {cx: X(lp[0]), cy: Y(lp[1]), r: 4, fill: s.color, stroke: 'var(--card)', 'stroke-width': 2}, svg);
+          s._end = {x: X(lp[0]) + 8, y: Y(lp[1]) + 4};
+        }
+      }
+      if (opts.endLabels) {  // Namen am Ende, gegen Überlappung auseinanderschieben
+        const labs = series.filter((s) => s._end).sort((a, b) => a._end.y - b._end.y);
+        for (let i = 1; i < labs.length; i++) labs[i]._end.y = Math.max(labs[i]._end.y, labs[i - 1]._end.y + 14);
+        for (const s of labs) el('text', {x: s._end.x, y: s._end.y, class: 'endlabel'}, svg).textContent = s.name;
+      }
+      // Fadenkreuz und Tooltip
+      const cross = el('line', {y1: m.t, y2: H - m.b, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden'}, svg);
+      const dots = series.map((s) => el('circle', {r: 4, fill: s.color, stroke: 'var(--card)', 'stroke-width': 2, visibility: 'hidden'}, svg));
+      const tip = document.createElement('div'); tip.className = 'tip'; box.appendChild(tip);
+      const hit = el('rect', {x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent'}, svg);
+      const move = (ev) => {
+        const r = svg.getBoundingClientRect();
+        const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+        const xv = x0 + (px * W / r.width - m.l) / (W - m.l - m.r) * (x1 - x0);
+        let rows = '', anchor = null;
+        series.forEach((s, i) => {
+          const pts = s.points.filter((p) => p[1] != null);
+          let best = null;
+          for (const p of pts) {
+            const inside = opts.step ? (p[0] <= xv && xv < p[0] + opts.step) : true;
+            if (opts.step ? inside : (!best || Math.abs(p[0] - xv) < Math.abs(best[0] - xv))) best = p;
+          }
+          if (!best) { dots[i].setAttribute('visibility', 'hidden'); return; }
+          anchor = anchor ?? best[0];
+          const cx = opts.step ? X(best[0] + opts.step / 2) : X(best[0]);
+          dots[i].setAttribute('cx', cx); dots[i].setAttribute('cy', Y(best[1])); dots[i].setAttribute('visibility', 'visible');
+          rows += `<div><span class="k" style="background:${s.color}"></span>${esc(s.name)}: <b>${(opts.tipY || opts.yFmt || ((v) => fmt(v)))(best[1])}</b></div>`;
+        });
+        if (anchor == null) { leave(); return; }
+        const cx = opts.step ? X(anchor + opts.step / 2) : X(anchor);
+        cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+        tip.innerHTML = `<div class="muted">${esc((opts.tipX || opts.xFmt)(anchor))}</div>${rows}`;
+        tip.style.display = 'block';
+        const left = cx * r.width / W;
+        tip.style.left = Math.min(Math.max(left + 12, 0), r.width - tip.offsetWidth) + 'px';
+        if (left + 12 + tip.offsetWidth > r.width) tip.style.left = Math.max(left - tip.offsetWidth - 12, 0) + 'px';
+        tip.style.top = '4px';
+      };
+      const leave = () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); };
+      hit.addEventListener('mousemove', move); hit.addEventListener('touchmove', move, {passive: true});
+      hit.addEventListener('mouseleave', leave); hit.addEventListener('touchend', leave);
+    };
+    draw();
+    if (!box._ro) { box._ro = new ResizeObserver(() => box._draw && box._draw()); box._ro.observe(box); }
+    box._draw = draw;
+  }
+
+  function sparkline(points, color) {
+    const W = 120, H = 28, ys = points.map((p) => p[1]);
+    const lo = Math.min(...ys), hi = Math.max(...ys);
+    const X = (i) => 2 + i / Math.max(points.length - 1, 1) * (W - 6), Y = (v) => H - 3 - (v - lo) / (hi - lo || 1) * (H - 6);
+    const d = points.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('');
+    const l = points.length - 1;
+    return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(l)}" cy="${Y(points[l][1])}" r="3" fill="${color}"/></svg>`;
+  }
+
+  const foot = (source, stand, payload) => `<div class="foot"><span>${esc(source)}</span><span>Stand der Daten: ${esc(stand)} · abgerufen ${payload.abgerufen ? time(payload.abgerufen * 1000) : '–'}</span></div>`;
+  const tableView = (head, rows) => `<details><summary class="small">Tabelle anzeigen</summary><div style="max-height:260px;overflow:auto"><table class="small"><tr>${head.map((h, i) => `<th class="${i ? 'num' : ''}">${esc(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? 'num' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div></details>`;
+
+  /* --------------------------------------------------------------- Kacheln */
+  const render = {
+    strompreis(d, payload, body) {
+      const zone = document.getElementById('zone');
+      if (zone.options.length !== d.zonen.length) zone.innerHTML = d.zonen.map((z) => `<option value="${esc(z.code)}">${esc(z.bezeichnung)}</option>`).join('');
+      zone.value = d.zone;
+      const step = d.aufloesung === 'quarterhour' ? 900000 : 3600000;
+      const ct = (v) => v == null ? '–' : fmt(v / 10, 2) + ' ct/kWh';
+      body.innerHTML = `
+        <div class="tiles">
+          <div class="tile"><div class="label">Jetzt${d.jetzt_ab ? ' (ab ' + time(Date.parse(d.jetzt_ab)) + ' Uhr)' : ''}</div><div class="value">${fmt(d.jetzt)} €/MWh</div><div class="sub">${ct(d.jetzt)}</div></div>
+          <div class="tile"><div class="label">Heute Ø</div><div class="value sm">${fmt(d.heute?.mittel)} €/MWh</div><div class="sub">${fmt(d.heute?.min)} bis ${fmt(d.heute?.max)}</div></div>
+          <div class="tile"><div class="label">Morgen Ø</div><div class="value sm">${d.morgen ? fmt(d.morgen.mittel) + ' €/MWh' : 'ab ca. 13 Uhr'}</div><div class="sub">${d.morgen ? fmt(d.morgen.min) + ' bis ' + fmt(d.morgen.max) : 'noch nicht veröffentlicht'}</div></div>
+        </div>
+        <div class="chart" id="c-preis"></div>
+        ${tableView(['Zeit', '€/MWh'], d.punkte.map((p) => [dayTime(p[0]), fmt(p[1])]))}
+        <div class="small muted" style="margin-top:6px">${esc(d.hinweis)}</div>
+        ${foot(d.quelle, dayTime(Date.parse(d.stand)), payload)}`;
+      lineChart(body.querySelector('#c-preis'), [{name: d.bezeichnung, color: 'var(--s1)', points: d.punkte}], {
+        step, area: true, height: 240, label: `Day-Ahead-Preis ${d.bezeichnung}`,
+        xFmt: (x) => dt(x, {weekday: 'short', hour: '2-digit', minute: '2-digit'}), tipX: (x) => dayTime(x) + ' Uhr',
+        yFmt: (v) => fmt(v, 0), tipY: (v) => fmt(v) + ' €/MWh',
+        refs: [{x: Date.now(), label: 'jetzt'}, ...(d.morgen ? [{x: d.morgen_ab, label: 'morgen'}] : [])],
+      });
+    },
+    strommix(d, payload, body) {
+      const gw = (mw) => fmt(mw / 1000, 1) + ' GW';
+      const max = Math.max(...d.quellen.map((q) => q.mw), 1);
+      body.innerHTML = `
+        <div class="tiles">
+          <div class="tile"><div class="label">Anteil Erneuerbare</div><div class="value">${fmt(d.anteil_erneuerbar * 100, 0)} %</div><div class="sub">an der Erzeugung</div></div>
+          <div class="tile"><div class="label">Erzeugung</div><div class="value sm">${gw(d.erzeugung_mw)}</div></div>
+          <div class="tile"><div class="label">Netzlast</div><div class="value sm">${gw(d.netzlast_mw)}</div></div>
+        </div>
+        <div class="legend"><span><i style="background:var(--s1)"></i>erneuerbar</span><span><i style="background:var(--s2)"></i>konventionell</span></div>
+        <div class="bars">${d.quellen.map((q) => `
+          <span>${esc(q.bezeichnung)}</span>
+          <div class="track" title="${esc(q.bezeichnung)}: ${gw(q.mw)}"><div class="bar" style="width:${q.mw / max * 80}%;background:var(--${q.erneuerbar ? 's1' : 's2'})"></div>
+            <span class="val">${gw(q.mw)}</span></div>`).join('')}
+        </div>
+        <h2 style="margin-top:18px;font-size:15px">Letzte 24 Stunden</h2>
+        <div class="legend"><span><i style="background:var(--s1)"></i>Erneuerbare</span><span><i style="background:var(--s2)"></i>Konventionelle</span><span><i style="background:var(--s3)"></i>Netzlast</span></div>
+        <div class="chart" id="c-mix"></div>
+        ${tableView(['Zeit', 'Erneuerbare GW', 'Konventionelle GW', 'Netzlast GW'], d.verlauf.map((r) => [dayTime(r[0]), fmt(r[1] / 1000, 1), fmt(r[2] / 1000, 1), r[3] == null ? '–' : fmt(r[3] / 1000, 1)]))}
+        ${foot(d.quelle, dayTime(d.zeitpunkt_ms) + ' (mittlere Leistung der Viertelstunde)', payload)}`;
+      const col = (i) => d.verlauf.map((r) => [r[0], r[i] == null ? null : r[i] / 1000]);
+      lineChart(body.querySelector('#c-mix'), [
+        {name: 'Erneuerbare', color: 'var(--s1)', points: col(1)},
+        {name: 'Konventionelle', color: 'var(--s2)', points: col(2)},
+        {name: 'Netzlast', color: 'var(--s3)', points: col(3)},
+      ], {height: 200, zero: true, endLabels: true, label: 'Erzeugung und Netzlast, letzte 24 Stunden',
+          xFmt: (x) => time(x), tipX: (x) => dayTime(x) + ' Uhr', yFmt: (v) => fmt(v, 0), tipY: (v) => fmt(v, 1) + ' GW'});
+    },
+    oel(d, payload, body) {
+      const colors = {RBRTE: 'var(--s1)', RWTC: 'var(--s2)'};
+      const toMs = (iso) => Date.parse(iso + 'T12:00:00Z');
+      body.innerHTML = `
+        <div class="tiles">${d.reihen.map((r) => `
+          <div class="tile"><div class="label">${esc(r.name)} · ${dateDe(r.datum)}</div><div class="value">${fmt(r.preis)} $</div>
+          <div class="sub delta">${arrow(r.aenderung)}${pct(r.aenderung)} zum Vortag</div></div>`).join('')}
+        </div>
+        <div class="legend">${d.reihen.map((r) => `<span><i style="background:${colors[r.code]}"></i>${esc(r.bezeichnung)}</span>`).join('')}</div>
+        <div class="chart" id="c-oel"></div>
+        ${tableView(['Tag', ...d.reihen.map((r) => r.name + ' $/bbl')], (() => {
+          const days = [...new Set(d.reihen.flatMap((r) => r.verlauf.map((p) => p[0])))].sort().reverse();
+          const look = d.reihen.map((r) => Object.fromEntries(r.verlauf));
+          return days.map((day) => [dateDe(day), ...look.map((l) => fmt(l[day]))]);
+        })())}
+        ${d.demo_key ? '<div class="stale">Ohne EIA_API_KEY: es gilt der DEMO_KEY, deshalb nur alle zwei Stunden neu.</div>' : ''}
+        ${foot(d.quelle, dateDe(d.stand), payload)}`;
+      lineChart(body.querySelector('#c-oel'), d.reihen.map((r) => ({name: r.name, color: colors[r.code], points: r.verlauf.map((p) => [toMs(p[0]), p[1]])})), {
+        height: 220, endLabels: true, label: 'Rohöl-Spotpreise Brent und WTI',
+        xFmt: (x) => dt(x, {day: '2-digit', month: '2-digit'}), tipX: (x) => dateDe(new Date(x).toISOString().slice(0, 10)),
+        yFmt: (v) => fmt(v, 0), tipY: (v) => fmt(v) + ' $/bbl'});
+    },
+    devisen(d, payload, body) {
+      body.innerHTML = `
+        <table>
+          <tr><th>Währung</th><th class="num">je 1 €</th><th class="num">zum Vortag</th><th>letzte ${d.kurse[0].verlauf.length} Arbeitstage</th><th class="num">Stand</th></tr>
+          ${d.kurse.map((k) => {
+            const digits = k.kurs >= 100 ? 2 : 4;
+            return `<tr><td><b>${esc(k.code)}</b> <span class="muted">${esc(k.bezeichnung)}</span></td>
+              <td class="num">${fmt(k.kurs, digits)}</td>
+              <td class="num delta">${arrow(k.aenderung)}${pct(k.aenderung)}</td>
+              <td title="${esc(k.code)}: ${fmt(Math.min(...k.verlauf.map((p) => p[1])), digits)} bis ${fmt(Math.max(...k.verlauf.map((p) => p[1])), digits)}">${sparkline(k.verlauf, 'var(--s1)')}</td>
+              <td class="num muted">${dateDe(k.datum)}</td></tr>`;
+          }).join('')}
+        </table>
+        <div class="small muted" style="margin-top:6px">Steigt der Kurs, bekommt man für 1 Euro mehr von der Fremdwährung (der Euro wird stärker).</div>
+        ${foot(d.quelle, dateDe(d.stand), payload)}`;
+    },
+  };
+
+  async function load(panel) {
+    const box = document.querySelector(`#p-${panel} .body`);
+    const params = panel === 'strompreis' ? '?zone=' + encodeURIComponent(document.getElementById('zone').value) : '';
+    try {
+      const r = await fetch(`/api/live/${panel}${params}`);
+      const payload = await r.json();
+      if (!payload.daten) { box.innerHTML = `<div class="err small">Nicht verfügbar: ${esc(payload.fehler || r.statusText)}</div>`; return; }
+      render[panel](payload.daten, payload, box);
+      if (payload.fehler) box.insertAdjacentHTML('afterbegin', `<div class="stale">Letzter Abruf fehlgeschlagen (${esc(payload.fehler)}), angezeigt wird der Stand von ${time(payload.abgerufen * 1000)} Uhr.</div>`);
+    } catch (e) {
+      box.insertAdjacentHTML('afterbegin', `<div class="stale">Aktualisierung fehlgeschlagen: ${esc(e.message)}</div>`);
+    }
+  }
+  const all = () => {
+    ['strompreis', 'strommix', 'oel', 'devisen'].forEach(load);
+    document.getElementById('updated').textContent = 'aktualisiert ' + time(Date.now()) + ' Uhr, automatisch jede Minute';
+  };
+  document.getElementById('zone').addEventListener('change', () => load('strompreis'));
+  document.getElementById('reload').addEventListener('click', all);
+  all();
+  setInterval(() => { if (!document.hidden) all(); }, REFRESH_MS);
+})();
+</script>
+{% endblock %}

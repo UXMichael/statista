@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from . import energie, eurostat, ezb
+from . import energie, eurostat, ezb, smard
 
 log = logging.getLogger("statista.silver")
 
@@ -88,7 +88,7 @@ def column_name(variable_code: str) -> str:
 
 
 def iceberg_table_name(database: str, statistic: str) -> tuple[str, str]:
-    if database in {eurostat.DATABASE, ezb.DATABASE} or database in energie.SOURCES:  # Codes sind sprechende Namen (nama_10_gdp)
+    if database in {eurostat.DATABASE, ezb.DATABASE, smard.DATABASE} or database in energie.SOURCES:  # Codes sind sprechende Namen (nama_10_gdp)
         return database, _IDENT.sub("_", statistic.lower())
     return _IDENT.sub("_", database.lower()), f"stat_{_IDENT.sub('_', statistic.lower())}"
 
@@ -562,8 +562,9 @@ class SilverLoader:
                                               labels=self._labels)
             return write_table(self.catalog, f["database"], f["table_code"], dataset,
                                add_lineage(dataset.data, lineage), upsert=variant is not None)
-        if f.get("format") == ezb.FORMAT:
-            dataset = ezb.parse(content, f["table_code"], title=self._title(f["s3_key"], variant))
+        if f.get("format") in {ezb.FORMAT, smard.FORMAT}:
+            parser = ezb.parse if f["format"] == ezb.FORMAT else smard.parse
+            dataset = parser(content, f["table_code"], title=self._title(f["s3_key"], variant))
             return write_table(self.catalog, f["database"], f["table_code"], dataset,
                                add_lineage(dataset.data, lineage), upsert=variant is not None)
         if f.get("format") in energie.FORMATS:

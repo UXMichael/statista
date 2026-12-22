@@ -184,7 +184,7 @@ def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, source:
         ext = fmt
     else:
         ext = f"{fmt}.zip" if result.is_zip else {"ffcsv": "ffcsv.csv", "sdmxcsv": "sdmxcsv.csv",
-                                                  "eiajson": "json", "ecbcsv": "csv"}.get(fmt, fmt)
+                                                  "eiajson": "json", "ecbcsv": "csv", "smardjson": "json"}.get(fmt, fmt)
     variant = _variant(params)
     return store.put_raw(
         ref.database, ref.statistic, ref.table, result.content,

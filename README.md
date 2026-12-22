@@ -8,8 +8,9 @@ Python-Client für die GENESIS-Webservices (REST/JSON, Version 2020) von
 | Regionaldatenbank Deutschland | `https://www.regionalstatistik.de/genesisws/rest/2020/` |
 
 Dazu kommen Daten aus ganz Europa von [Eurostat](#eurostat-europa) sowie
-[Kraftstoff-, Heizöl- und Rohölpreise](#energie--und-ölpreise) und
-[Wechselkurse der EZB](#wechselkurse-ezb).
+[Kraftstoff-, Heizöl- und Rohölpreise](#energie--und-ölpreise),
+[Strommarktdaten von SMARD](#strommarkt-smard) und [Wechselkurse der EZB](#wechselkurse-ezb).
+Die Seite [Live](#live-dashboard) zeigt die aktuellen Werte direkt von den Schnittstellen.
 
 Beide Datenbanken laufen auf GENESIS und haben dieselbe API. Beide veröffentlichen
 eine OpenAPI-3.0-Spezifikation (`…/rest/2020/GOJsonApi.json`); Kopien davon liegen in
@@ -101,6 +102,7 @@ erreichbar (`BIND_ADDR=127.0.0.1`); die Oberfläche hat keine Anmeldung.
   Beschreibung, Quellenangabe, Stand und genau den Optionen, die die Quelle kennt: GENESIS mit
   Zeitraum und Statistikcode, Eurostat mit Themen und Mustern, die kleinen Quellen mit ihrer
   Datensatzliste und ihren Filtern. Die Angaben dazu stehen in `src/statista/sources.py`.
+- **Live:** aktuelle Strompreise, Strommix, Rohöl und Wechselkurse, siehe [Live-Dashboard](#live-dashboard).
 - **Tabellen suchen:** Suche im zwischengespeicherten Katalog aller Quellen (Code wie `12411*`
   oder Stichwort), Detailseite, Abruf einzelner oder mehrerer Tabellen. Es erscheinen nur Filter,
   die die gewählte Quelle kennt; Treffer aus mehreren Quellen werden ohne Filter geholt.
@@ -248,8 +250,8 @@ docker compose run --rm ingest ingest --databases oilbulletin,eia
 - **EIA:** Schlüssel kostenlos unter https://www.eia.gov/opendata/register.php, in `.env` als `EIA_API_KEY`.
   Er geht im Header mit, nicht in der Adresse. Ohne ihn gilt der `DEMO_KEY` mit 10 Abrufen je Stunde;
   ein Vollabruf braucht etwa 6 (die API liefert höchstens 5.000 Zeilen je Anfrage). Filter: Jahre.
-- **Nicht dabei**, weil nicht frei für kommerzielle Nutzung: Day-Ahead-Strompreise von ENTSO-E und
-  Energy-Charts (Börsenpreise, Lizenz der Strombörsen), Tankerkönig (keine Weitergabe laut AGB) und
+- **Nicht dabei**, weil nicht frei für kommerzielle Nutzung: Day-Ahead-Strompreise direkt von ENTSO-E
+  (nicht auf deren Liste frei weiterverwendbarer Daten; über SMARD siehe unten), Tankerkönig (keine Weitergabe laut AGB) und
   Aktienkurse (alle kostenlosen Angebote nur privat/nicht-kommerziell).
 
 **Silver:** `oilbulletin.wob_preise` und `eia.rohoel_spot` mit denselben Spalten wie bei Eurostat, zusätzlich
@@ -261,6 +263,54 @@ SELECT region_label, value / 1000 AS eur_je_liter FROM iceberg.oilbulletin.wob_p
 WHERE produkt = 'euro95' AND steuern = 'MIT' AND region_level = 'NUTS0'
   AND time = (SELECT max(time) FROM iceberg.oilbulletin.wob_preise) ORDER BY value DESC;
 ```
+
+## Strommarkt (SMARD)
+
+Marktdaten der Bundesnetzagentur von [SMARD.de](https://www.smard.de/), ohne Anmeldung
+(`src/statista/smard.py`). Lizenz **CC BY 4.0**, Quellenangabe „Bundesnetzagentur | SMARD.de“
+([Datennutzung](https://www.smard.de/home/datennutzung)).
+
+> **Hinweis zu den Großhandelspreisen:** Laut SMARD prüft die Bundesnetzagentur die Lizenzierung
+> der Großhandelspreise derzeit im Festlegungsverfahren HEDWIG und will ein neues Konzept aufstellen
+> (Stand 22.12.2026). Vor einer kommerziellen Weitergabe der Preise die Seite erneut prüfen.
+> Erzeugung und Verbrauch betrifft das nicht.
+
+| Datenbank | Datensatz | Inhalt |
+|---|---|---|
+| `smard` | `strompreise_taeglich` | Day-Ahead-Preise, Tagesmittel, 16 Gebotszonen (DE/LU, Nachbarn, AT, BE, DK1/2, FR, IT-Nord, NL, NO2, PL, SE4, CH, SI, CZ, HU), seit 2015 bzw. 2018, EUR je MWh |
+| `smard` | `strompreise_stuendlich` | dieselben Zonen je Stunde; ohne Filter nur Vorjahr und laufendes Jahr (je Reihe ein Abruf pro Woche, etwa 2 Minuten) |
+| `smard` | `strommix_taeglich` | Erzeugung je Energieträger (12, Kernenergie bis 2023), Netzlast, Residuallast und Pumpspeicher-Verbrauch in Deutschland, MWh je Tag |
+
+```bash
+docker compose run --rm ingest ingest --databases smard
+```
+
+Filter: Jahre (`--startyear 2019` holt auch Stundenwerte ab 2019). **Silver:** `smard.strompreise_taeglich`,
+`smard.strompreise_stuendlich` (Spalte `gebotszone`) und `smard.strommix_taeglich` (`kennzahl`, `bereich`
+= `erzeugung_erneuerbar`, `erzeugung_konventionell`, `verbrauch`). Stundenwerte haben in `time` die Ortszeit
+mit Abstand zu UTC (`2026-12-22T14:00+01:00`), damit die doppelte Stunde der Zeitumstellung eindeutig bleibt.
+
+```sql
+SELECT time, value AS eur_je_mwh FROM iceberg.smard.strompreise_taeglich
+WHERE gebotszone = 'DE-LU' ORDER BY time DESC LIMIT 14;
+```
+
+## Live-Dashboard
+
+Die Seite **Live** (http://localhost:8080/live) holt die aktuellen Werte direkt von den Schnittstellen,
+ohne Import, und aktualisiert sich jede Minute (`src/statista/live.py`):
+
+| Kachel | Quelle | Wie aktuell |
+|---|---|---|
+| Day-Ahead-Strompreis je Viertelstunde, heute und morgen, Gebotszone wählbar | SMARD | Preise für morgen ab etwa 13 Uhr |
+| Strommix: Erzeugung je Energieträger, Anteil Erneuerbare, Netzlast, letzte 24 Stunden | SMARD | 1–2 Stunden Verzug |
+| Rohöl Brent und WTI, letzte 90 Handelstage | EIA | einige Tage Verzug |
+| Euro-Referenzkurse von 12 Währungen, letzte 30 Arbeitstage | EZB | einmal je Arbeitstag gegen 16 Uhr |
+
+Echte Echtzeitkurse (Börsenticks für Aktien, Devisen, Öl oder den Intraday-Strommarkt) gibt es nicht frei
+für kommerzielle Nutzung; dafür braucht es einen bezahlten Anbieter mit Lizenz der Handelsplätze.
+Jede Kachel wird höchstens alle 10 (Strom) bzw. 30 Minuten (EZB, EIA; mit `DEMO_KEY` 2 Stunden) neu
+abgerufen, egal wie viele Browser offen sind. Schlägt ein Abruf fehl, bleibt der letzte Stand mit Hinweis stehen.
 
 ## Wechselkurse (EZB)
 
