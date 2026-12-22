@@ -147,6 +147,57 @@ def test_ui_fetch_catalog_and_schedule(dsn):
     assert web.get("/").status_code == 200
 
 
+def test_migration_marks_old_filtered_fetches(dsn):
+    with FetchLog(dsn) as st:
+        st.migrate()
+        run = st.start_run(["destatis"], None)
+        with st.conn.cursor() as cur:
+            # Stand vor der Spalte, samt der Sicht darauf
+            cur.execute("DROP VIEW ingest.latest_fetch; ALTER TABLE ingest.fetch_log DROP COLUMN variant; "
+                        "CREATE VIEW ingest.latest_fetch AS SELECT DISTINCT ON (database, table_code) * "
+                        "FROM ingest.fetch_log WHERE status = 'ok' ORDER BY database, table_code, finished_at DESC")
+            for table, name in (("1-1", "1-1.ab12cd34.ffcsv.zip"), ("1-2", "1-2.ffcsv.zip")):
+                cur.execute("INSERT INTO ingest.fetch_log (run_id, database, table_code, format, status, s3_key, "
+                            "finished_at) VALUES (%s, 'destatis', %s, 'ffcsv', 'ok', %s, now())",
+                            (run, table, f"destatis/1/{table}/abruf=2026-12-01/{name}"))
+        st.migrate()
+        st.migrate()  # wiederholbar
+        assert st.last_ok("destatis", "1-1") is None and st.last_ok("destatis", "1-1", "ab12cd34")
+        assert st.last_ok("destatis", "1-2") is not None
+
+
+def test_worker_counts_warehouse_and_maintains_once_a_day(monkeypatch):
+    import statista.silver as silver
+
+    class State:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def stored_bytes(self):
+            return 15_000_000_000
+
+    class Store:
+        def bucket_bytes(self, bucket):
+            return 6_000_000_000
+
+    monkeypatch.setenv("STATISTA_SILVER_AUTO", "1")
+    monkeypatch.setenv("STATISTA_MAX_STORAGE_GB", "20")
+    w = Worker(store_factory=Store, state_factory=State)
+    assert w.stored_gb() == 21 and w._should_stop()
+
+    runs = []
+    monkeypatch.setattr(silver, "maintain_from_env", lambda: runs.append(1) or [])
+    w._maintain()
+    w._maintain()
+    assert runs == [1]
+    monkeypatch.setenv("STATISTA_MAINTAIN_DAYS", "0")
+    Worker(store_factory=Store, state_factory=State)._maintain()
+    assert runs == [1]
+
+
 def test_structure_variables_lists_all_merkmale_with_position():
     from statista.web.app import _structure_variables
 

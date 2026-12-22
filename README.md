@@ -108,7 +108,7 @@ Alle Aufgaben laufen nacheinander in einer Warteschlange, damit die GENESIS-Serv
 parallel belastet werden. Ein Lauf hält an, wenn auf dem Datenträger des RustFS-Volumes
 weniger als `STATISTA_MIN_FREE_GB` (Standard 10) frei ist. Unter Docker Desktop ist das
 der Platz der Docker-VM, nicht der von Laufwerk C:. Deshalb gibt es zusätzlich eine
-Obergrenze für den gesamten Rohdaten-Speicher, `STATISTA_MAX_STORAGE_GB` (Standard 20 GB).
+Obergrenze für Rohdaten und Iceberg-Dateien zusammen, `STATISTA_MAX_STORAGE_GB` (Standard 20 GB).
 
 ## Rohdaten-Speicher (Docker)
 
@@ -146,7 +146,8 @@ jüngsten Jahre). Zu große Tabellen laufen als Auftrag und werden am Ende abgeh
 `fetch_log` (ein Eintrag je Tabelle mit Status `ok`/`no_data`/`error`, S3-Schlüssel,
 Größe, Hash) und die Sicht `latest_fetch`. Ein erneuter Lauf überspringt Tabellen,
 deren letzter erfolgreicher Abruf nach der letzten Aktualisierung liegt (`--force`
-holt trotzdem neu).
+holt trotzdem neu). Gefilterte Abrufe (nur ein Kreis, nur bestimmte Jahre) zählen dabei nicht als
+Abruf der ganzen Tabelle.
 
 **Schonend für die Server:** Anfragen laufen nacheinander mit Mindestabstand
 (Destatis 1 s, Regionalstatistik 3 s) und bei Verbindungsabbrüchen oder 5xx mit
@@ -183,11 +184,13 @@ Lakekeeper und das Warehouse `statista` richtet der erste Lauf selbst ein.
 docker compose up -d                                # startet jetzt auch Lakekeeper (:8181, Oberfläche /ui)
 docker compose run --rm ingest silver               # neue Rohdateien übernehmen
 docker compose run --rm ingest silver --retry-errors
-docker compose run --rm ingest silver maintain      # alte Snapshots ablaufen lassen, verdichten
+docker compose run --rm ingest silver maintain      # verdichten, alte Snapshots und verwaiste Dateien löschen
 ```
 
 In der Oberfläche läuft die Übernahme nach jedem Import automatisch
 (`STATISTA_SILVER_AUTO=1`, Standard) und lässt sich auf der Übersicht von Hand starten.
+Danach räumt sie höchstens einmal täglich auf: Stände und nicht mehr benötigte Dateien, die älter
+als `STATISTA_MAINTAIN_DAYS` (Standard 7, `0` = aus) sind, werden gelöscht.
 
 **Tabellen:** je Statistik eine Iceberg-Tabelle `<datenbank>.stat_<statistik>`, z.B.
 `regionalstatistik.stat_12411`, partitioniert nach `table_code`. Long-Format, eine Zeile je Wert:
@@ -205,8 +208,8 @@ In der Oberfläche läuft die Übernahme nach jedem Import automatisch
 | `source_object_key`, `source_sha256`, `source_fetch_id`, `retrieved_at`, `loaded_at` | Herkunft jeder Zeile |
 
 **Wiederholbar:** Ein vollständiger Abruf ersetzt die Partition seiner Tabelle in einem
-Snapshot; gefilterte Abrufe (z.B. nur ein Kreis) werden per Upsert auf
-`(table_code, row_key)` eingemischt. Ältere, schon überholte Abrufe werden übersprungen.
+Snapshot; gefilterte Abrufe (z.B. nur ein Kreis oder ein späteres
+Startjahr) ersetzen nur die Zeilen mit gleichem `(table_code, row_key)`. Ältere, schon überholte Abrufe werden übersprungen.
 Neue Merkmale kommen per Schema-Evolution als neue Spalten dazu. Vor dem Schreiben
 wird jede Datei geprüft (Pflichtspalten, vollständige Merkmalsblöcke, gleiche Feldzahl,
 eine Statistik je Datei, höchstens ein Regionalmerkmal je Zeile); was nicht passt,

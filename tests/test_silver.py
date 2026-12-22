@@ -1,4 +1,6 @@
 import io
+import os
+import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 
@@ -15,6 +17,7 @@ from statista.silver import (  # noqa: E402
     parse_flatfile,
     parse_value,
     read_flatfile,
+    remove_orphan_files,
 )
 
 HEADER = ("statistics_code;statistics_label;time_code;time_label;time;"
@@ -176,3 +179,68 @@ def test_loader_skips_superseded_and_records_errors(catalog):
     assert (stats.ok, stats.skipped, stats.failed) == (1, 1, 1)
     status = {e["fetch_id"]: e["status"] for e in state.log}
     assert status[old] == "skipped" and status[bad] == "error"
+
+
+def _age_files(root, days):
+    stamp = time.time() - days * 86400
+    for path in root.rglob("*"):
+        if path.is_file():
+            os.utime(path, (stamp, stamp))
+
+
+def test_maintain_deletes_orphans_but_keeps_live_and_recent_files(catalog, tmp_path):
+    store, state = FakeStore(), FakeState()
+    key = "regionalstatistik/12411/12411-01-01-4/abruf=2026-12-01/12411-01-01-4.ffcsv.zip"
+    for i in range(4):
+        add_fetch(store, state, key, zipped(BEV), minutes=i)
+        SilverLoader(store, state, catalog).run()
+    parquet = lambda: list((tmp_path / "wh").rglob("*.parquet"))  # noqa: E731
+    assert len(parquet()) == 4
+
+    maintain(catalog, older_than_days=-1, retain_last=1)
+    assert len(parquet()) == 4  # zu jung, könnte zu einem laufenden Schreibvorgang gehören
+    _age_files(tmp_path / "wh", 10)
+    report = maintain(catalog, older_than_days=7)
+    assert len(parquet()) == 1 and any("verwaiste Dateien" in line for line in report)
+    assert catalog.load_table("regionalstatistik.stat_12411").scan().to_arrow().num_rows == 3
+
+
+def test_maintain_keeps_files_of_retained_snapshots(catalog, tmp_path):
+    store, state = FakeStore(), FakeState()
+    key = "regionalstatistik/12411/12411-01-01-4/abruf=2026-12-01/12411-01-01-4.ffcsv.zip"
+    for i in range(3):
+        add_fetch(store, state, key, zipped(BEV), minutes=i)
+        SilverLoader(store, state, catalog).run()
+    _age_files(tmp_path / "wh", 10)
+    maintain(catalog, older_than_days=7)  # Snapshots sind frisch, nichts läuft ab
+    tbl = catalog.load_table("regionalstatistik.stat_12411")
+    for snap in tbl.metadata.snapshots:
+        tbl.scan(snapshot_id=snap.snapshot_id).to_arrow()  # jede Version bleibt lesbar
+
+
+def test_maintain_refuses_when_listing_and_metadata_disagree(catalog, tmp_path):
+    store, state = FakeStore(), FakeState()
+    add_fetch(store, state, "x/12411-01-01-4.ffcsv.zip", zipped(BEV))
+    SilverLoader(store, state, catalog).run()
+    _age_files(tmp_path / "wh", 10)
+    data = next((tmp_path / "wh").rglob("*.parquet"))
+    data.rename(tmp_path / "weg.parquet")
+    before = sorted((tmp_path / "wh").rglob("*"))
+    assert remove_orphan_files(catalog.load_table("regionalstatistik.stat_12411")) == (0, 0)
+    assert sorted((tmp_path / "wh").rglob("*")) == before
+
+
+def test_filtered_load_merges_many_rows_in_one_file(catalog, tmp_path):
+    store, state = FakeStore(), FakeState()
+    line = "12411;B;STAG;S;{y}-12-31;KREISE;Kreise;{k:05d};K;GES;G;GESW;w;{v};Anzahl;BEVSTD;Bev"
+    rows = [(y, k) for y in range(2000, 2020) for k in range(200)]
+    add_fetch(store, state, "x/12411-01-01-4.ffcsv.zip", zipped(flat(*(line.format(y=y, k=k, v=1) for y, k in rows))))
+    part = [(y, k) for y, k in rows if y >= 2010] + [(2020, 1)]
+    add_fetch(store, state, "x/12411-01-01-4.1a2b3c4d.ffcsv.zip",
+              zipped(flat(*(line.format(y=y, k=k, v=2) for y, k in part))), minutes=1)
+    assert SilverLoader(store, state, catalog).run().ok == 2
+    tbl = catalog.load_table("regionalstatistik.stat_12411")
+    data = tbl.scan().to_arrow()
+    assert data.num_rows == len(rows) + 1 and len(set(data["row_key"].to_pylist())) == data.num_rows
+    assert sum(v == 2 for v in data["value"].to_pylist()) == len(part)
+    assert len(list(tbl.scan().plan_files())) == 1
