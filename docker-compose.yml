@@ -101,6 +101,8 @@ services:
 
   ui:
     build: .
+    # Gleiches Image wie ingest: "up --build" baut nur ui, ingest liefe sonst mit altem Code
+    image: statista-app:local
     restart: unless-stopped
     depends_on:
       rustfs:
@@ -129,6 +131,7 @@ services:
       REGIONALSTATISTIK_TOKEN: ${REGIONALSTATISTIK_TOKEN:-}
       REGIONALSTATISTIK_USER: ${REGIONALSTATISTIK_USER:-}
       REGIONALSTATISTIK_PWD: ${REGIONALSTATISTIK_PWD:-}
+      EUROSTAT_LANGUAGE: ${EUROSTAT_LANGUAGE:-de}
       # Geplante Importe halten an, wenn auf dem Datenträger von rustfs-data weniger frei ist
       STATISTA_DISK_CHECK_PATH: /rustfs-data
       STATISTA_MIN_FREE_GB: ${STATISTA_MIN_FREE_GB:-10}
@@ -199,6 +202,7 @@ services:
 
   ingest:
     build: .
+    image: statista-app:local
     profiles: ["ingest"]
     depends_on:
       rustfs:

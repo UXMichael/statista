@@ -17,8 +17,9 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from ..client import DATABASES, GenesisClient
+from .. import eurostat
 from ..errors import GenesisError
+from ..sources import GENESIS_DATABASES, SOURCES, open_client
 from ..state import FetchLog
 from ..storage import RawStore
 from .worker import DATABASE_LABELS, Scheduler, Task, Worker, free_disk_gb
@@ -67,7 +68,9 @@ def _fmt_dt(value: Any) -> str:
 TEMPLATES.env.filters["bytes"] = _fmt_bytes
 TEMPLATES.env.filters["dt"] = _fmt_dt
 TEMPLATES.env.globals["DB_LABELS"] = DATABASE_LABELS
-TEMPLATES.env.globals["DATABASES"] = list(DATABASES)
+TEMPLATES.env.globals["DATABASES"] = list(SOURCES)
+TEMPLATES.env.globals["GENESIS_DATABASES"] = list(GENESIS_DATABASES)
+TEMPLATES.env.globals["EUROSTAT_THEMES"] = eurostat.THEMES
 TEMPLATES.env.globals["FILTER_LABELS"] = FILTER_LABELS
 
 
@@ -117,7 +120,7 @@ def _split_codes(raw: str) -> list[str]:
 def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
                state_factory: Callable[[], FetchLog] = FetchLog,
                store_factory: Callable[[], RawStore] = RawStore,
-               client_factory: Callable[[str], GenesisClient] = GenesisClient.from_env,
+               client_factory: Callable[[str], Any] = open_client,
                start_background: bool = True) -> FastAPI:
     worker = worker or Worker(store_factory, state_factory, client_factory)
     scheduler = scheduler or Scheduler(worker, state_factory)
@@ -185,7 +188,7 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         rows: list[dict[str, Any]] = []
         error = None
         if live and q:
-            if db not in DATABASES:
+            if db not in SOURCES:
                 raise HTTPException(400, "Für die Live-Suche eine Datenbank wählen")
             selection = q if "*" in q else f"{q}*"
             try:
@@ -203,8 +206,8 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         return render(request, "tables.html", rows=rows, q=q, db=db, live=live, error=error)
 
     @app.post("/katalog/aktualisieren")
-    def refresh_catalog(databases: list[str] = Form(default=list(DATABASES))):
-        worker.submit(Task("catalog", [d for d in databases if d in DATABASES]))
+    def refresh_catalog(databases: list[str] = Form(default=list(SOURCES))):
+        worker.submit(Task("catalog", [d for d in databases if d in SOURCES]))
         return back("/", "Katalog-Aktualisierung eingereiht.")
 
     def cached(key: tuple[str, ...], loader: Callable[[], Any]) -> Any:
@@ -217,8 +220,10 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
 
     @app.get("/tabellen/{db}/{code}", response_class=HTMLResponse)
     def table_detail(request: Request, db: str, code: str):
-        if db not in DATABASES or not TABLE_CODE.match(code):
+        if db not in SOURCES or not TABLE_CODE.match(code):
             raise HTTPException(404)
+        if db == eurostat.DATABASE:
+            return eurostat_detail(request, code.lower())
         meta, statistic, variables, error = None, None, [], None
         try:
             with client_factory(db) as client:
@@ -246,9 +251,17 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
                       statistic=statistic, variables=variables, history=history,
                       filter_fields=FILTER_FIELDS)
 
+    def eurostat_detail(request: Request, code: str) -> HTMLResponse:
+        with state_factory() as state:
+            entry = state.catalog_entry(eurostat.DATABASE, code)
+            history = [h for h in state.fetches(database=eurostat.DATABASE, table=code, limit=50)
+                       if h["table_code"] == code]
+        return render(request, "eurostat_detail.html", db=eurostat.DATABASE, code=code, entry=entry,
+                      history=history, excerpt=eurostat.DATASET_KEYS.get(code), max_values=eurostat.MAX_VALUES)
+
     @app.get("/merkmale/{db}/{code}", response_class=HTMLResponse)
     def variable_values(request: Request, db: str, code: str, tabelle: str = ""):
-        if db not in DATABASES or not TABLE_CODE.match(code):
+        if db not in GENESIS_DATABASES or not TABLE_CODE.match(code):
             raise HTTPException(404)
         error, info, values = None, {}, []
         try:
@@ -266,7 +279,7 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
     async def fetch(request: Request):
         form = await request.form()
         db = str(form.get("db", ""))
-        if db not in DATABASES:
+        if db not in SOURCES:
             raise HTTPException(400, "Unbekannte Datenbank")
         codes = _split_codes(" ".join(str(v) for v in form.getlist("codes")))
         if not codes:
@@ -276,9 +289,9 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         return back("/", f"Abruf eingereiht: {task.describe()}")
 
     @app.post("/import")
-    def run_import(databases: list[str] = Form(default=list(DATABASES)), months: int = Form(3),
+    def run_import(databases: list[str] = Form(default=list(GENESIS_DATABASES)), months: int = Form(3),
                    selection: str = Form(""), force: bool = Form(False)):
-        dbs = [d for d in databases if d in DATABASES]
+        dbs = [d for d in databases if d in SOURCES]
         task = worker.submit(Task("modified", dbs, months=max(1, min(months, 120)),
                                   selection=selection.strip(), force=force))
         return back("/", f"Import eingereiht: {task.describe()}")
@@ -334,7 +347,7 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         mode = str(form.get("mode") or "modified")
         if mode not in {"modified", "tables", "catalog"}:
             raise HTTPException(400, "Unbekannter Modus")
-        dbs = [d for d in form.getlist("databases") if d in DATABASES]
+        dbs = [d for d in form.getlist("databases") if d in SOURCES]
         if not dbs:
             return back("/jobs", "Mindestens eine Datenbank wählen.")
         try:

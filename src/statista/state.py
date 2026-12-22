@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS ingest.catalog (
     refreshed_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (database, code)
 );
+ALTER TABLE ingest.catalog ADD COLUMN IF NOT EXISTS value_count bigint;
 CREATE INDEX IF NOT EXISTS catalog_search_idx ON ingest.catalog
     USING gin (to_tsvector('german', coalesce(content, '')));
 
@@ -209,7 +210,7 @@ class FetchLog:
                        table: str | None = None, fetch_ids: list[int] | None = None) -> list[dict[str, Any]]:
         """Erfolgreiche Flatfile-Abrufe, die noch nicht in Silver übernommen wurden (älteste zuerst)."""
         done = "('ok', 'skipped')" if retry_errors else "('ok', 'skipped', 'error')"
-        sql = ("SELECT f.* FROM ingest.fetch_log f WHERE f.status = 'ok' AND f.format = 'ffcsv' "
+        sql = ("SELECT f.* FROM ingest.fetch_log f WHERE f.status = 'ok' AND f.format IN ('ffcsv', 'sdmxcsv') "
                "AND f.s3_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ingest.silver_log s "
                f"WHERE s.fetch_id = f.id AND s.status IN {done})")
         params: list[Any] = []
@@ -344,11 +345,12 @@ class FetchLog:
     def upsert_catalog(self, database: str, items: list[dict[str, Any]]) -> int:
         with self.conn.cursor() as cur:
             cur.executemany(
-                "INSERT INTO ingest.catalog (database, code, content, time_range, refreshed_at) "
-                "VALUES (%s, %s, %s, %s, now()) ON CONFLICT (database, code) DO UPDATE SET "
+                "INSERT INTO ingest.catalog (database, code, content, time_range, value_count, refreshed_at) "
+                "VALUES (%s, %s, %s, %s, %s, now()) ON CONFLICT (database, code) DO UPDATE SET "
                 "content = coalesce(EXCLUDED.content, ingest.catalog.content), "
-                "time_range = coalesce(EXCLUDED.time_range, ingest.catalog.time_range), refreshed_at = now()",
-                [(database, str(i.get("Code")), i.get("Content"), i.get("Time")) for i in items if i and i.get("Code")],
+                "time_range = coalesce(EXCLUDED.time_range, ingest.catalog.time_range), "
+                "value_count = coalesce(EXCLUDED.value_count, ingest.catalog.value_count), refreshed_at = now()",
+                [(database, str(i.get("Code")), i.get("Content"), i.get("Time"), i.get("ValueCount")) for i in items if i and i.get("Code")],
             )
         return len(items)
 
@@ -362,7 +364,7 @@ class FetchLog:
             params.append(database)
         q = query.strip()
         if q:
-            if any(ch.isdigit() for ch in q.split()[0]) or "*" in q:
+            if any(ch.isdigit() or ch == "_" for ch in q.split()[0]) or "*" in q:
                 sql += " AND c.code ILIKE %s"
                 params.append(q.replace("*", "%") + ("" if "*" in q else "%"))
             else:
@@ -371,6 +373,10 @@ class FetchLog:
                 params += [f"%{q}%", q]
         sql += " ORDER BY c.database, c.code LIMIT %s"
         return self._rows(sql, params + [limit])
+
+    def catalog_entry(self, database: str, code: str) -> dict[str, Any] | None:
+        rows = self._rows("SELECT * FROM ingest.catalog WHERE database = %s AND code = %s", (database, code))
+        return rows[0] if rows else None
 
     def catalog_stats(self) -> list[dict[str, Any]]:
         return self._rows("SELECT database, count(*) AS tables, max(refreshed_at) AS refreshed "

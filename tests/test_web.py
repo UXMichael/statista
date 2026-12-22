@@ -147,6 +147,37 @@ def test_ui_fetch_catalog_and_schedule(dsn):
     assert web.get("/").status_code == 200
 
 
+def test_ui_eurostat(dsn):
+    from test_eurostat import make_client
+
+    s3 = FakeS3()
+    factories = dict(state_factory=lambda: FetchLog(dsn), client_factory=lambda db: make_client(),
+                     store_factory=lambda: RawStore(S3Settings(bucket="raw"), client=s3))
+    worker = Worker(intervals={"eurostat": 0}, **factories)
+    web = TestClient(create_app(worker=worker, start_background=False, **factories))
+    worker.run_task(Task("catalog", ["eurostat"]))
+    for q in ("demo_pj", "Bevölkerung"):
+        page = web.get("/tabellen", params={"q": q, "db": "eurostat"})
+        assert "demo_pjan" in page.text and "744.005" in page.text and "Regionalschlüssel" not in page.text
+    detail = web.get("/tabellen/eurostat/PRC_HICP_MINR")
+    assert detail.status_code == 200 and "fester Ausschnitt" in detail.text
+    assert web.get("/tabellen/eurostat/gibtsnicht").status_code == 200
+    assert web.get("/merkmale/eurostat/geo").status_code == 404
+
+    web.post("/abruf", data={"db": "eurostat", "codes": "NAMA_10_PC", "startyear": "1900"}, follow_redirects=False)
+    worker.run_task(worker.pending.pop())
+    with FetchLog(dsn) as st:
+        (row,) = st.fetches(status="ok")
+        assert (row["table_code"], row["format"], row["variant"]) == ("nama_10_pc", "sdmxcsv", None)
+        assert [f["id"] for f in st.silver_pending()] == [row["id"]]
+    assert "nama_10_pc.sdmxcsv.csv.gz" in web.get("/tabellen/eurostat/nama_10_pc").text
+    home = web.get("/").text
+    assert 'value="eurostat" >' in home and 'value="destatis" checked' in home
+    # Ohne Auswahl importiert die Oberfläche weiter nur die deutschen Datenbanken
+    web.post("/import", data={"months": "1"}, follow_redirects=False)
+    assert worker.pending.pop().databases == ["destatis", "regionalstatistik"]
+
+
 def test_migration_marks_old_filtered_fetches(dsn):
     with FetchLog(dsn) as st:
         st.migrate()

@@ -20,15 +20,15 @@ from typing import Any, Callable
 
 import httpx
 
-from ..client import GenesisClient
 from ..errors import GenesisError
 from ..ingest import DEFAULT_INTERVAL, Cancelled, Ingestor, Throttle, since_from_months
+from ..sources import SOURCES, open_client
 from ..state import FetchLog
 from ..storage import RawStore
 
 log = logging.getLogger("statista.web")
 
-DATABASE_LABELS = {"destatis": "Destatis (GENESIS-Online)", "regionalstatistik": "Regionalstatistik"}
+DATABASE_LABELS = {name: s.label for name, s in SOURCES.items()}
 
 
 @dataclass
@@ -70,7 +70,7 @@ def free_disk_gb(path: str | None = None) -> float | None:
 class Worker:
     def __init__(self, store_factory: Callable[[], RawStore] = RawStore,
                  state_factory: Callable[[], FetchLog] = FetchLog,
-                 client_factory: Callable[[str], GenesisClient] = GenesisClient.from_env,
+                 client_factory: Callable[[str], Any] = open_client,
                  min_free_gb: float | None = None, intervals: dict[str, float] | None = None) -> None:
         self.intervals = {**DEFAULT_INTERVAL, **(intervals or {})}
         # Obergrenze für alles, was im Bucket liegt (Summe aller gespeicherten Abrufe).
@@ -255,6 +255,10 @@ class Worker:
                 for db in task.databases:
                     throttle = Throttle(self.intervals.get(db, 2.0))
                     with self.client_factory(db) as client:
+                        if hasattr(client, "catalog_items"):  # ganzer Katalog in einer Anfrage
+                            total += state.upsert_catalog(db, throttle(client.catalog_items))
+                            state.update_run(run_id, ok=total, tables_planned=total)
+                            continue
                         # Große Listen brauchen bei beiden Servern Minuten (Regionalstatistik
                         # "12*" ~110 s), daher kleine Präfixe und langer Timeout.
                         client._http.timeout = httpx.Timeout(600.0)

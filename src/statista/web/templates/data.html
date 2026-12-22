@@ -6,7 +6,7 @@
 <div class="card">
   <form method="get" class="row">
     <label>Tabelle<input name="q" value="{{ q }}" placeholder="z.B. 12411*"></label>
-    <label>Datenbank<select name="db"><option value="">beide</option>
+    <label>Datenbank<select name="db"><option value="">alle</option>
       {% for d in DATABASES %}<option value="{{ d }}" {{ 'selected' if d == db }}>{{ DB_LABELS[d] }}</option>{% endfor %}</select></label>
     <label>Status<select name="status">
       {% for v, l in [('ok','gespeichert'),('no_data','keine Daten'),('error','Fehler'),('','alle')] %}<option value="{{ v }}" {{ 'selected' if v == status }}>{{ l }}</option>{% endfor %}</select></label>
