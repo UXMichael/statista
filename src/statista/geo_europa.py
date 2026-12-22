@@ -8,6 +8,9 @@ Gelesen wird die Ebene ``NUTS_3``, entweder über den Webdienst (WFS, Schlüssel
 ``EUROGEOGRAPHICS_TOKEN``) oder aus dem heruntergeladenen GeoPackage. NUTS 2, NUTS 1 und die
 Staaten entstehen durch Zusammenfassen, weil jeder Code mit dem der höheren Ebene beginnt.
 ``region_code`` und ``region_level`` passen direkt zu den Tabellen in ``eurostat.*``.
+
+Für Staaten ohne NUTS-Flächen (Türkei, Serbien, Ukraine …) kommt der Umriss des ganzen Landes aus
+der Ebene ``PolbndA`` (Verwaltungsgebiete); sie gibt es nur auf der Ebene ``NUTS0``.
 """
 
 from __future__ import annotations
@@ -33,9 +36,18 @@ RELEASE = "2026"
 ATTRIBUTION = f"© EuroGeographics {RELEASE}"
 WFS_URL = "https://api.themapcloud.com/maps/wfs"
 WFS_LAYER = "ome:egm_wfs_nuts_3"
+WFS_STATES_LAYER = "ome:egm_wfs_polbnda"
+#: Staaten, für die ein Umriss aus PolbndA genommen wird, wenn NUTS_3 keine Fläche enthält.
+STATES = frozenset({"AD", "AM", "AZ", "BA", "BY", "GE", "MC", "MD", "ME", "MK", "RS", "RU", "SM", "TR", "UA", "VA",
+                    "XK", "AL", "CH", "IS", "LI", "NO", "UK"})
+#: Ländercodes in EuroGlobalMap, die bei Eurostat anders heißen.
+_STATE_ALIASES = {"KS": "XK", "GB": "UK"}
 TABLES = ("europa", "europa_flaechen")
 _NUTS3 = re.compile(r"^[A-Z]{2}[0-9A-Z]{3}$")
 _LAND_AREA = "2"  # TAA: 2 = Land, 7 = Binnengewässer
+_STATE_LAND = {"2", "3", "4"}  # TAA in PolbndA: Haupt-, Neben- und Sondergebiete, ohne Gewässer
+#: Codes in Eurostat-Tabellen, die keine Fläche haben können: „Extra-Regio“ (ATZZ) und Vergleichsländer
+_NO_AREA = re.compile(r"^([A-Z]{2}Z{1,3}|US|JP|CA|CN|IN|KR|BR|MX|AU|NZ|ZA)$")
 
 
 @dataclass(frozen=True)
@@ -57,7 +69,7 @@ LEVELS = [
 
 @dataclass
 class Area:
-    """Eine Fläche der Ebene NUTS_3; eine Region besteht oft aus mehreren."""
+    """Eine Fläche mit NUTS-3-Code oder, aus PolbndA, mit zweistelligem Ländercode."""
 
     code: str
     name: str
@@ -77,6 +89,17 @@ def _area(props: dict[str, Any], geometry: Any) -> Area | None:
     if props.get("taa") is not None and str(props["taa"]).strip() != _LAND_AREA:
         return None
     return Area(code, str(props.get("nuts_label") or "").strip(), geometry)
+
+
+def _state(props: dict[str, Any], geometry: Any) -> Area | None:
+    props = {k.lower(): v for k, v in props.items()}
+    code = str(props.get("icc") or "").strip().upper()
+    code = _STATE_ALIASES.get(code, code)
+    if geometry is None or geometry.is_empty or code not in STATES:
+        return None
+    if props.get("taa") is not None and str(props["taa"]).strip() not in _STATE_LAND:
+        return None
+    return Area(code, "", geometry)
 
 
 def _gpkg_geometry(blob: bytes | None) -> Any:
@@ -109,14 +132,28 @@ def _read_gpkg(path: Path) -> list[Area]:
     db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
     try:
         layers = db.execute("SELECT table_name, column_name FROM gpkg_geometry_columns").fetchall()
-        layer = next(((t, g) for t, g in layers if re.search(r"nuts_?3$", t, re.IGNORECASE)), None)
-        if layer is None:
-            raise GeoSourceError(f"{path.name}: Ebene NUTS_3 fehlt, vorhanden: {', '.join(t for t, _ in layers)}")
-        table, geometry = layer
-        columns = [r[1] for r in db.execute(f"PRAGMA table_info({quote(table)})")]
-        wanted = [c for c in columns if c.lower() in {"nuts_code", "nuts_label", "taa"}]
-        sql = f"SELECT {', '.join(quote(c) for c in [geometry, *wanted])} FROM {quote(table)}"
-        return [a for row in db.execute(sql) if (a := _area(dict(zip(wanted, row[1:])), _gpkg_geometry(row[0])))]
+
+        def rows(pattern: str, names: set[str], where: str = "", args: tuple[str, ...] = ()) -> Any:
+            layer = next(((t, g) for t, g in layers if re.search(pattern, t, re.IGNORECASE)), None)
+            if layer is None:
+                return None
+            table, geometry = layer
+            columns = [r[1] for r in db.execute(f"PRAGMA table_info({quote(table)})")]
+            wanted = [c for c in columns if c.lower() in names]
+            sql = f"SELECT {', '.join(quote(c) for c in [geometry, *wanted])} FROM {quote(table)}{where}"
+            return ((dict(zip(wanted, row[1:])), _gpkg_geometry(row[0])) for row in db.execute(sql, args))
+
+        regions = rows(r"nuts_?3$", {"nuts_code", "nuts_label", "taa"})
+        if regions is None:
+            raise GeoSourceError(f"{path.name} enthält keine NUTS-Regionen (Ebene NUTS_3). "
+                                 "Gebraucht wird EuroGlobalMap, nicht EuroRegionalMap.")
+        areas = [a for props, geom in regions if (a := _area(props, geom))]
+        codes = tuple(sorted(STATES | _STATE_ALIASES.keys()))
+        states = rows(r"polbnda$", {"icc", "taa"}, f" WHERE ICC IN ({', '.join('?' * len(codes))})", codes)
+        if states is None:
+            log.warning("%s: Ebene PolbndA fehlt, Staaten ohne NUTS-Regionen bleiben leer", path.name)
+            return areas
+        return areas + [a for props, geom in states if (a := _state(props, geom))]
     except (sqlite3.DatabaseError, struct.error) as exc:
         raise GeoSourceError(f"{path.name} ist kein lesbares GeoPackage: {exc}") from exc
     finally:
@@ -144,7 +181,7 @@ def read_wfs(token: str, http: Any = None, url: str | None = None) -> list[Area]
             raise GeoSourceError(f"Webdienst antwortet mit HTTP {r.status_code}")
         return r
 
-    def features(**paging: Any) -> dict[str, Any]:
+    def page(layer: str, **paging: Any) -> dict[str, Any]:
         r = get(REQUEST="GetFeature", TYPENAMES=layer, OUTPUTFORMAT="application/json", SRSNAME="EPSG:4326", **paging)
         try:
             data = r.json()
@@ -155,23 +192,34 @@ def read_wfs(token: str, http: Any = None, url: str | None = None) -> list[Area]
             raise GeoSourceError(f"Webdienst: {text[:300]}. Alternative: Datei herunterladen, --datei") from None
         return data
 
-    try:
-        names = re.findall(r"<(?:\w+:)?Name>\s*([^<\s]+)\s*<", get(REQUEST="GetCapabilities").text)
-        layer = next((n for n in names if re.search(r"egm.*nuts_?3$", n, re.IGNORECASE)), WFS_LAYER)
+    def features(layer: str, **query: Any) -> list[dict[str, Any]]:
         log.info("Hole %s vom Webdienst", layer)
-        data = features()
+        data = page(layer, **query)
         found = data["features"]
         total = data.get("numberMatched", data.get("totalFeatures"))
         while isinstance(total, int) and found and len(found) < total:  # Server begrenzt je Antwort
-            page = features(COUNT=min(1000, total - len(found)), STARTINDEX=len(found))["features"]
-            if not page:
+            more = page(layer, **query, COUNT=min(1000, total - len(found)), STARTINDEX=len(found))["features"]
+            if not more:
                 raise GeoSourceError(f"Webdienst liefert nur {len(found)} von {total} Flächen")
-            found = found + page
+            found = found + more
+        return [f for f in found if f.get("geometry")]
+
+    try:
+        names = re.findall(r"<(?:\w+:)?Name>\s*([^<\s]+)\s*<", get(REQUEST="GetCapabilities").text)
+        pick = lambda pattern, default: next(  # noqa: E731
+            (n for n in names if re.search(pattern, n, re.IGNORECASE)), default)
+        areas = [a for f in features(pick(r"egm.*nuts_?3$", WFS_LAYER))
+                 if (a := _area(f.get("properties") or {}, shape(f["geometry"])))]
+        try:
+            codes = ",".join(f"'{c}'" for c in sorted(STATES | _STATE_ALIASES.keys()))
+            found = features(pick(r"egm.*polbnda$", WFS_STATES_LAYER), CQL_FILTER=f"icc IN ({codes})")
+        except GeoSourceError as exc:  # die Regionen sind trotzdem brauchbar
+            log.warning("Staaten ohne NUTS-Regionen bleiben leer: %s", exc)
+            found = []
+        return areas + [a for f in found if (a := _state(f.get("properties") or {}, shape(f["geometry"])))]
     finally:
         if own:
             http.close()
-    return [a for f in found if f.get("geometry")
-            if (a := _area(f.get("properties") or {}, shape(f["geometry"])))]
 
 
 # ------------------------------------------------------------------ umwandeln
@@ -209,12 +257,18 @@ def build_rows(areas: list[Area], labels: dict[str, str] | None = None) -> tuple
     groups: dict[str, list[Any]] = {}
     for a in areas:
         groups.setdefault(a.code, []).append(a.geometry if a.geometry.is_valid else shapely.make_valid(a.geometry))
-    merged = {code: shapely.union_all(geoms) for code, geoms in groups.items()}
+    nuts_countries = {code[:2] for code in groups if len(code) == 5}
+    # Umrisse ganzer Staaten nur dort, wo es keine NUTS-Regionen gibt
+    states = {code: shapely.union_all(geoms) for code, geoms in groups.items()
+              if len(code) == 2 and code not in nuts_countries}
+    merged = {code: shapely.union_all(geoms) for code, geoms in groups.items() if len(code) == 5}
     for level in reversed(LEVELS):  # von fein nach grob, jede Ebene aus der vorigen
         grouped: dict[str, list[Any]] = {}
         for code, geom in merged.items():
             grouped.setdefault(code[:level.length], []).append(geom)
         merged = {code: shapely.union_all(geoms) if len(geoms) > 1 else geoms[0] for code, geoms in grouped.items()}
+        if level.code == "NUTS0":
+            merged |= states
         codes = sorted(merged)
         shown = [shapely.MultiPolygon(geo._polygons(merged[c])) for c in codes]
         simplified = shapely.coverage_simplify(shown, level.tolerance)
@@ -254,7 +308,7 @@ def missing_codes(catalog: Any, codes: Iterable[str], years: int = 3) -> dict[st
             continue
         data = data.filter(pc.and_(pc.greater(data["year"], latest - years),
                                    pc.starts_with(data["region_level"], "NUTS")))
-        used = {c for c in pc.unique(data["region_code"]).to_pylist() if c}
+        used = {c for c in pc.unique(data["region_code"]).to_pylist() if c and not _NO_AREA.match(c)}
         if used:
             result[ident[-1]] = (len(used), sorted(used - known))
     return result
@@ -265,6 +319,7 @@ class Result:
     regions: dict[str, int]
     parts: int
     countries: list[str]
+    states: list[str]  # nur als ganzer Staat vorhanden
     missing: dict[str, tuple[int, list[str]]] = field(default_factory=dict)
 
 
@@ -287,7 +342,7 @@ def load(path: str | None = None, *, catalog: Any = None, areas: list[Area] | No
         if not path and not token:
             raise GeoSourceError("Entweder EUROGEOGRAPHICS_TOKEN in .env setzen oder --datei angeben")
         areas = read_file(path) if path else read_wfs(token)
-    if not areas:
+    if not any(len(a.code) == 5 for a in areas):
         raise GeoSourceError("Keine NUTS-3-Flächen gefunden, nichts geändert")
     log.info("%d Flächen gelesen, fasse zusammen", len(areas))
     if catalog is None:
@@ -299,5 +354,7 @@ def load(path: str | None = None, *, catalog: Any = None, areas: list[Area] | No
     regions, parts = build_rows(areas, labels)
     geo.write_tables(catalog, regions, parts, [lv.code for lv in LEVELS], names=TABLES)
     counts = {lv.label: sum(r["region_level"] == lv.code for r in regions) for lv in LEVELS}
-    return Result(counts, len(parts), sorted({r["land_code"] for r in regions}),
+    countries = {r["land_code"] for r in regions}
+    with_regions = {r["land_code"] for r in regions if r["region_level"] == "NUTS3"}
+    return Result(counts, len(parts), sorted(with_regions), sorted(countries - with_regions),
                   missing_codes(catalog, (r["region_code"] for r in regions)))

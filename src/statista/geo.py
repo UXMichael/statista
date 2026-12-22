@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import warnings
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
@@ -229,7 +230,9 @@ def write_tables(catalog: Any, regions: list[dict], parts: list[dict], levels: l
             tbl = catalog.load_table(ident)
         except Exception:  # noqa: BLE001 - noch nicht da
             tbl = catalog.create_table(ident, schema=schema)
-        tbl.overwrite(data, overwrite_filter=In("region_level", levels))
+        with warnings.catch_warnings():  # "Delete operation did not match any records" beim Erstladen
+            warnings.filterwarnings("ignore", message="Delete operation did not match")
+            tbl.overwrite(data, overwrite_filter=In("region_level", levels))
         log.info("%s: %d Zeilen", ident, data.num_rows)
 
 

@@ -354,7 +354,8 @@ docker compose run --rm ingest geo --europa --datei /geodaten/DATEINAME.zip
 | `geo.europa_flaechen` | eine Zeile je Teilfläche mit `umriss` für die Polygonkarte |
 
 `region_code` und `region_level` passen direkt zu den Eurostat-Tabellen. Am Ende zeigt der Befehl je
-Eurostat-Tabelle, welche Regionen keine Fläche haben. Kleine Inseln entfallen, die Umrisse sind vereinfacht.
+Eurostat-Tabelle, welche Regionen keine Fläche haben. Staaten ohne NUTS-Regionen (Türkei, Serbien, Ukraine …)
+gibt es nur als ganzes Land auf der Ebene `NUTS0`, sofern EuroGlobalMap ihren Umriss enthält. Kleine Inseln entfallen, die Umrisse sind vereinfacht.
 Überseegebiete (z.B. `FRY`) sind enthalten; für eine reine Europakarte `region_code NOT LIKE 'FRY%'` filtern.
 
 ```sql
@@ -383,6 +384,29 @@ WHERE e.region_level = 'NUTS2' AND e.unit = 'EUR_HAB' AND e.region_code NOT LIKE
    Als Hintergrund ist OpenStreetMap voreingestellt (kein Mapbox-Schlüssel nötig).
 3. Für Punkte statt Flächen (z.B. Gemeinden) geht **deck.gl Scatterplot** mit `lon`/`lat`
    aus `geo.regionen`; für Länder auch die **Country Map** (Land `Germany`) mit `iso_3166_2`.
+
+### Tooltips und Marker
+
+Ohne eigene Angaben zeigt die Polygonkarte „Centroid (Longitude and Latitude)“. Im Diagramm unter *Abfrage*:
+
+1. **Tooltip-Inhalt** (*Tooltip contents*): `region_name`, `year` und `value` hineinziehen. Das reicht für einen
+   einfachen Tooltip. Als Beschriftung dient das Feld *Beschriftung* der Spalte (Datensatz bearbeiten → Spalten).
+2. **Vorlage** (*Customize tooltips template*) für volle Kontrolle; nutzbar sind die Spalten aus Schritt 1:
+
+   ```html
+   <b>{{region_name}}</b><br>BIP pro Kopf {{year}}: {{formatNumber value locale="de-DE"}} €
+   ```
+
+Marker sind ein eigenes Diagramm **deck.gl Scatterplot** (Streudiagramm) mit `lon`/`lat`, z.B. die Einwohner je Land:
+
+```sql
+SELECT g.region_name, g.lon, g.lat, e.year, e.value
+FROM geo.europa g JOIN eurostat.demo_gind e ON e.region_code = g.region_code
+WHERE g.region_level = 'NUTS0' AND e.indic_de = 'JAN' AND e.year = 2025
+```
+
+Mindest- und Höchstradius auf denselben Wert (z.B. 6) ergibt gleich große Marker. **deck.gl Multiple Layers**
+legt Flächen und Marker übereinander; jede Ebene behält ihren Tooltip.
 
 Diagramme lassen sich auf Dashboards ziehen; ein Filter auf `year` macht die Karte zur Zeitreihe.
 
