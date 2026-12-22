@@ -8,7 +8,8 @@ Python-Client für die GENESIS-Webservices (REST/JSON, Version 2020) von
 | Regionaldatenbank Deutschland | `https://www.regionalstatistik.de/genesisws/rest/2020/` |
 
 Dazu kommen Daten aus ganz Europa von [Eurostat](#eurostat-europa) sowie
-[Kraftstoff-, Heizöl- und Rohölpreise](#energie--und-ölpreise).
+[Kraftstoff-, Heizöl- und Rohölpreise](#energie--und-ölpreise) und
+[Wechselkurse der EZB](#wechselkurse-ezb).
 
 Beide Datenbanken laufen auf GENESIS und haben dieselbe API. Beide veröffentlichen
 eine OpenAPI-3.0-Spezifikation (`…/rest/2020/GOJsonApi.json`); Kopien davon liegen in
@@ -94,16 +95,23 @@ uv run statista --db regionalstatistik download 12411-01-01-4 --regionalkey "05*
 **http://localhost:8080** (Dienst `ui`). Alle Ports sind nur vom eigenen Rechner aus
 erreichbar (`BIND_ADDR=127.0.0.1`); die Oberfläche hat keine Anmeldung.
 
-- **Tabellen abrufen:** Suche im zwischengespeicherten Tabellenkatalog (Code wie `12411*`
-  oder Stichwort), Detailseite mit Metadaten, Abruf einzelner oder mehrerer Tabellen mit
-  Filtern (Jahre, Regionalschlüssel, Merkmale). Gefilterte Abrufe werden als eigene Variante
-  abgelegt (`<tabelle>.<hash>.ffcsv.zip`) und überschreiben den Vollabruf nicht.
+- **Übersicht:** „Quellen aktualisieren“ holt je angehakter Quelle alles, was seit dem letzten
+  Abruf neu ist. Der Zeitraum in Monaten zählt nur für GENESIS-Statistiken und Eurostat-Muster.
+- **Quellen:** eine Karte je Quelle (gruppiert nach amtlicher Statistik, Energie, Finanzen) mit
+  Beschreibung, Quellenangabe, Stand und genau den Optionen, die die Quelle kennt: GENESIS mit
+  Zeitraum und Statistikcode, Eurostat mit Themen und Mustern, die kleinen Quellen mit ihrer
+  Datensatzliste und ihren Filtern. Die Angaben dazu stehen in `src/statista/sources.py`.
+- **Tabellen suchen:** Suche im zwischengespeicherten Katalog aller Quellen (Code wie `12411*`
+  oder Stichwort), Detailseite, Abruf einzelner oder mehrerer Tabellen. Es erscheinen nur Filter,
+  die die gewählte Quelle kennt; Treffer aus mehreren Quellen werden ohne Filter geholt.
+  Gefilterte Abrufe werden als eigene Variante abgelegt (`<tabelle>.<hash>.ffcsv.zip`) und
+  überschreiben den Vollabruf nicht.
 - **Tabellenkatalog:** wird über „Katalog aktualisieren“ (oder einen Zeitplan) in Postgres
   (`ingest.catalog`) geladen, weil die Kataloganfragen bei beiden Servern Minuten dauern.
   Importe ergänzen ihn nebenbei. Ohne Katalog geht eine Live-Suche nach Codes.
 - **Geplante Jobs:** Cron-Zeitpläne (Zeitzone `TZ`, Standard Europe/Berlin) für
-  „geänderte Tabellen der letzten n Monate“, „feste Tabellen“ oder „Katalog aktualisieren“.
-  Pausieren, sofort ausführen, löschen.
+  „Quellen aktualisieren“, „feste Tabellen/Datensätze“ oder „Katalog aktualisieren“. Filter
+  werden nur übernommen, wenn alle gewählten Quellen sie kennen. Pausieren, sofort ausführen, löschen.
 - **Übersicht / Verlauf:** laufende Aufgabe mit Fortschritt und Abbrechen-Knopf,
   Warteschlange, Läufe mit allen Tabellen, gespeicherte Daten mit Download.
 
@@ -253,6 +261,35 @@ SELECT region_label, value / 1000 AS eur_je_liter FROM iceberg.oilbulletin.wob_p
 WHERE produkt = 'euro95' AND steuern = 'MIT' AND region_level = 'NUTS0'
   AND time = (SELECT max(time) FROM iceberg.oilbulletin.wob_preise) ORDER BY value DESC;
 ```
+
+## Wechselkurse (EZB)
+
+Euro-Referenzkurse der Europäischen Zentralbank, ohne Anmeldung (`src/statista/ezb.py`). Nutzung nach der
+[Weiterverwendungsregel des ESZB](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html)
+auch **kommerziell**, wenn die Quelle genannt wird („Quelle: EZB-Statistiken“) und die Werte unverändert bleiben.
+
+| Datenbank | Datensatz | Inhalt |
+|---|---|---|
+| `ezb` | `eurokurse_taeglich` | Referenzkurse je Arbeitstag seit 1999, rund 30 aktuelle und 14 abgelöste Währungen |
+| `ezb` | `eurokurse_monatlich` | Monatsdurchschnitte derselben Kurse |
+
+```bash
+docker compose run --rm ingest ingest --databases ezb
+```
+
+Ein Wert heißt: so viele Einheiten der Fremdwährung kostet 1 Euro (`value_unit` z.B. `USD je 1 EUR`). Tage
+ohne Kurs (Feiertage) fehlen. Filter: Jahre. **Silver:** `ezb.eurokurse_taeglich` und `ezb.eurokurse_monatlich`
+mit der zusätzlichen Spalte `waehrung` (ISO-Code) und `waehrung_label`.
+
+```sql
+SELECT time, value AS usd_je_euro FROM iceberg.ezb.eurokurse_taeglich
+WHERE waehrung = 'USD' ORDER BY time DESC LIMIT 10;
+```
+
+**Aktienkurse** gibt es nicht: Börsen und Indexanbieter (Euronext, Cboe, Deutsche Börse, Nasdaq) verlangen für
+kommerzielle Nutzung eine Lizenz, auch für Indexwerte, die die EZB veröffentlicht (Daten Dritter). Die nach
+MiFID II nach 15 Minuten kostenlosen Handelsdaten dürfen nach den Bedingungen der Handelsplätze meist nicht
+weitergegeben werden.
 
 ## Silver-Schicht (Iceberg)
 

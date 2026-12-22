@@ -17,9 +17,9 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from .. import energie, eurostat
+from .. import eurostat
 from ..errors import GenesisError
-from ..sources import GENESIS_DATABASES, SOURCES, open_client
+from ..sources import GENESIS_DATABASES, GENESIS_FILTERS, SOURCES, grouped, open_client
 from ..state import FetchLog
 from ..storage import RawStore
 from .worker import DATABASE_LABELS, Scheduler, Task, Worker, free_disk_gb
@@ -27,8 +27,7 @@ from .worker import DATABASE_LABELS, Scheduler, Task, Worker, free_disk_gb
 log = logging.getLogger("statista.web")
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 TABLE_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._*-]{0,40}$")
-FILTER_FIELDS = ("startyear", "endyear", "timeslices", "regionalvariable", "regionalkey",
-                 "classifyingvariable1", "classifyingkey1", "classifyingvariable2", "classifyingkey2")
+FILTER_FIELDS = GENESIS_FILTERS  # alle Filter, die irgendeine Quelle kennt
 CRON_PRESETS = [
     ("0 3 * * *", "täglich 03:00"),
     ("0 3 * * 1", "montags 03:00"),
@@ -72,6 +71,8 @@ TEMPLATES.env.globals["DATABASES"] = list(SOURCES)
 TEMPLATES.env.globals["GENESIS_DATABASES"] = list(GENESIS_DATABASES)
 TEMPLATES.env.globals["EUROSTAT_THEMES"] = eurostat.THEMES
 TEMPLATES.env.globals["FILTER_LABELS"] = FILTER_LABELS
+TEMPLATES.env.globals["SOURCES"] = SOURCES
+TEMPLATES.env.globals["SOURCE_GROUPS"] = grouped()
 
 
 VARIABLE_KINDS = {
@@ -107,6 +108,17 @@ def _structure_variables(meta: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 TEMPLATES.env.globals["VARIABLE_KINDS"] = VARIABLE_KINDS
+
+
+def _filters(form: Any, databases: list[str]) -> dict[str, str]:
+    """Ausgefüllte Filter, aber nur solche, die alle gewählten Quellen kennen."""
+    allowed = set(FILTER_FIELDS)
+    for db in databases:
+        allowed &= set(SOURCES[db].filters)
+    params = {f: str(form.get(f)).strip() for f in FILTER_FIELDS if f in allowed and str(form.get(f) or "").strip()}
+    if params.get("startyear") == "1900":  # Standard = ganze Zeitreihe, kein Filter
+        del params["startyear"]
+    return params
 
 
 def _split_codes(raw: str) -> list[str]:
@@ -182,6 +194,34 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         worker.remove_pending(task_id)
         return back("/", "Aufgabe aus der Warteschlange entfernt.")
 
+    # --------------------------------------------------------------- quellen
+    @app.get("/quellen", response_class=HTMLResponse)
+    def sources_page(request: Request):
+        with state_factory() as state:
+            storage = {s["database"]: s for s in state.storage_summary()}
+            catalog = {c["database"]: c for c in state.catalog_stats()}
+            datasets = {db: state.search_catalog(db, "") for db, s in SOURCES.items() if s.kind != "genesis"}
+        return render(request, "sources.html", storage=storage, catalog=catalog, datasets=datasets)
+
+    @app.post("/quellen/{db}/import")
+    async def source_import(request: Request, db: str):
+        """Eine Quelle aktualisieren, mit genau den Optionen, die sie kennt."""
+        if db not in SOURCES:
+            raise HTTPException(404)
+        source, form = SOURCES[db], await request.form()
+        months = max(1, min(int(form.get("months") or 3), 120))
+        force = bool(form.get("force"))
+        codes = _split_codes(" ".join(str(v) for v in form.getlist("codes")))
+        if source.kind == "datensaetze" and form.get("action") == "auswahl":
+            if not codes:
+                return back("/quellen", "Keinen Datensatz ausgewählt.")
+            task = worker.submit(Task("tables", [db], tables={db: codes}, params=_filters(form, [db])))
+        else:
+            parts = [str(t) for t in form.getlist("themes")] + [str(form.get("selection") or "").strip()]
+            selection = ",".join(p for p in parts if p) if source.selection_hint else ""
+            task = worker.submit(Task("modified", [db], months=months, selection=selection, force=force))
+        return back("/quellen", f"Eingereiht: {task.describe()}")
+
     # -------------------------------------------------------------- katalog
     @app.get("/tabellen", response_class=HTMLResponse)
     def tables(request: Request, q: str = "", db: str = "", live: int = 0):
@@ -222,7 +262,7 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
     def table_detail(request: Request, db: str, code: str):
         if db not in SOURCES or not TABLE_CODE.match(code):
             raise HTTPException(404)
-        if db == eurostat.DATABASE or db in energie.SOURCES:
+        if SOURCES[db].kind != "genesis":
             return dataset_detail(request, db, code.lower())
         meta, statistic, variables, error = None, None, [], None
         try:
@@ -256,9 +296,9 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         with state_factory() as state:
             entry = state.catalog_entry(db, code)
             history = [h for h in state.fetches(database=db, table=code, limit=50) if h["table_code"] == code]
-        return render(request, "eurostat_detail.html", db=db, code=code, entry=entry, history=history,
-                      excerpt=eurostat.DATASET_KEYS.get(code) if db == eurostat.DATABASE else None,
-                      max_values=eurostat.MAX_VALUES, attribution=energie.ATTRIBUTION.get(db))
+        return render(request, "dataset_detail.html", db=db, code=code, entry=entry, history=history,
+                      source=SOURCES[db], max_values=eurostat.MAX_VALUES,
+                      excerpt=eurostat.DATASET_KEYS.get(code) if db == eurostat.DATABASE else None)
 
     @app.get("/merkmale/{db}/{code}", response_class=HTMLResponse)
     def variable_values(request: Request, db: str, code: str, tabelle: str = ""):
@@ -279,20 +319,24 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
     @app.post("/abruf")
     async def fetch(request: Request):
         form = await request.form()
-        db = str(form.get("db", ""))
-        if db not in SOURCES:
-            raise HTTPException(400, "Unbekannte Datenbank")
-        codes = _split_codes(" ".join(str(v) for v in form.getlist("codes")))
-        if not codes:
+        default_db = str(form.get("db", ""))
+        tables: dict[str, list[str]] = {}
+        for raw in form.getlist("codes"):  # „db|code“ bei Treffern aus mehreren Quellen
+            db, _, codes = str(raw).rpartition("|") if "|" in str(raw) else (default_db, "", str(raw))
+            if db not in SOURCES:
+                raise HTTPException(400, "Unbekannte Datenbank")
+            tables.setdefault(db, []).extend(_split_codes(codes))
+        if not any(tables.values()):
             return back(str(form.get("back") or "/tabellen"), "Keine Tabelle ausgewählt.")
-        params = {f: str(form.get(f)).strip() for f in FILTER_FIELDS if str(form.get(f) or "").strip()}
-        task = worker.submit(Task("tables", [db], tables={db: codes}, params=params))
+        task = worker.submit(Task("tables", list(tables), tables=tables, params=_filters(form, list(tables))))
         return back("/", f"Abruf eingereiht: {task.describe()}")
 
     @app.post("/import")
-    def run_import(databases: list[str] = Form(default=list(GENESIS_DATABASES)), months: int = Form(3),
+    def run_import(databases: list[str] = Form(default=[]), months: int = Form(3),
                    selection: str = Form(""), force: bool = Form(False)):
         dbs = [d for d in databases if d in SOURCES]
+        if not dbs:
+            return back("/", "Keine Quelle ausgewählt.")
         task = worker.submit(Task("modified", dbs, months=max(1, min(months, 120)),
                                   selection=selection.strip(), force=force))
         return back("/", f"Import eingereiht: {task.describe()}")
@@ -358,7 +402,7 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
         tables = _split_codes(str(form.get("tables") or "")) if mode == "tables" else []
         if mode == "tables" and not tables:
             return back("/jobs", "Für „feste Tabellen“ mindestens einen Tabellencode angeben.")
-        params = {f: str(form.get(f)).strip() for f in FILTER_FIELDS if str(form.get(f) or "").strip()}
+        params = _filters(form, dbs)
         months = int(form.get("months") or 3)
         with state_factory() as state:
             state.add_schedule(name=name, cron=cron, mode=mode, databases=dbs, months=months,

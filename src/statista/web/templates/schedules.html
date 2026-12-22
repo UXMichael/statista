@@ -9,10 +9,10 @@
   <tr>
     <td><b>{{ s.name }}</b>{% if not s.enabled %} <span class="badge muted">pausiert</span>{% endif %}</td>
     <td class="small">
-      {% if s.mode == 'modified' %}Geänderte Tabellen der letzten {{ s.months }} Monate{% if s.selection %}, Auswahl {{ s.selection }}{% endif %}
+      {% if s.mode == 'modified' %}Aktualisieren{% if s.databases | select('in', GENESIS_DATABASES + ['eurostat']) | list %} (GENESIS/Eurostat-Muster: letzte {{ s.months }} Monate){% endif %}{% if s.selection %}, Auswahl {{ s.selection }}{% endif %}
       {% elif s.mode == 'tables' %}Feste Tabellen: {{ s.tables | join(', ') }}
-      {% else %}Tabellenkatalog aktualisieren{% endif %}
-      <br><span class="muted">{{ s.databases | join(', ') }}{% if s.params %} · {% for k, v in s.params.items() %}{{ k }}={{ v }} {% endfor %}{% endif %}</span>
+      {% else %}Katalog aktualisieren{% endif %}
+      <br><span class="muted">{% for d in s.databases %}{{ DB_LABELS.get(d, d) }}{{ ', ' if not loop.last }}{% endfor %}{% if s.params %} · {% for k, v in s.params.items() %}{{ FILTER_LABELS.get(k, k) }} {{ v }} {% endfor %}{% endif %}</span>
     </td>
     <td><code>{{ s.cron }}</code></td>
     <td class="small">{{ scheduler.next_run(s.id) | dt if s.enabled else '–' }}</td>
@@ -34,27 +34,29 @@
   <div class="row">
     <label>Name<input name="name" placeholder="z.B. Wöchentlicher Import" style="width:260px" required></label>
     <label>Was<select name="mode">
-      <option value="modified">Geänderte Tabellen importieren</option>
-      <option value="tables">Feste Tabellen abrufen</option>
-      <option value="catalog">Tabellenkatalog aktualisieren</option></select></label>
+      <option value="modified">Quellen aktualisieren (alles Neue)</option>
+      <option value="tables">Feste Tabellen/Datensätze abrufen</option>
+      <option value="catalog">Katalog aktualisieren</option></select></label>
   </div>
-  <div class="row">
-    {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" {{ 'checked' if d in GENESIS_DATABASES }}> {{ DB_LABELS[d] }}</label>{% endfor %}
-  </div>
+  {% for group, items in SOURCE_GROUPS %}
+  <div class="row" style="margin-bottom:4px"><span class="small muted" style="width:140px">{{ group }}</span>
+    {% for d, s in items %}<label style="flex-direction:row;gap:6px;align-items:center" title="{{ s.description }}"><input type="checkbox" name="databases" value="{{ d }}"> {{ s.label }}</label>{% endfor %}
+  </div>{% endfor %}
   <div class="row">
     <label>Wann<select name="cron">{% for c, l in presets %}<option value="{{ c }}">{{ l }}</option>{% endfor %}</select></label>
     <label>oder eigener Cron-Ausdruck<input name="cron_custom" placeholder="Min Std Tag Monat Wochentag" style="width:220px"></label>
   </div>
   <fieldset class="row" style="border:1px solid var(--line);border-radius:8px;padding:10px">
-    <legend class="small muted">Für „Geänderte Tabellen“</legend>
+    <legend class="small muted">Für „Quellen aktualisieren“ (nur GENESIS und Eurostat)</legend>
     <label>Zeitraum (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
-    <label>Nur Statistik/Tabelle<input name="selection" placeholder="z.B. 12411* oder bip"></label>
+    <label>Nur (GENESIS-Code oder Eurostat-Thema/Muster)<input name="selection" placeholder="z.B. 12411*, energie oder nama_10*" style="width:280px"></label>
   </fieldset>
   <fieldset style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px">
     <legend class="small muted">Für „Feste Tabellen“</legend>
-    <label class="small muted">Tabellencodes (Komma oder Zeilenumbruch)<textarea name="tables" rows="3" placeholder="12411-0001&#10;61111-0002"></textarea></label>
-    <div class="row" style="margin-top:8px">
-      {% for f in filter_fields %}<label>{{ FILTER_LABELS[f] }}<input name="{{ f }}" style="width:130px"></label>{% endfor %}
+    <label class="small muted">Tabellen- oder Datensatzcodes (Komma oder Zeilenumbruch)<textarea name="tables" rows="3" placeholder="12411-0001&#10;eurokurse_taeglich"></textarea></label>
+    <p class="small muted" style="margin:8px 0 4px">Filter gelten nur, wenn alle gewählten Quellen sie kennen (sonst werden sie weggelassen):</p>
+    <div class="row">
+      {% for f in filter_fields %}<label title="Kennen: {% for d, s in SOURCES.items() if f in s.filters %}{{ s.label }}{{ ', ' if not loop.last }}{% endfor %}">{{ FILTER_LABELS[f] }}<input name="{{ f }}" style="width:130px"></label>{% endfor %}
     </div>
   </fieldset>
   <button>Zeitplan anlegen</button>

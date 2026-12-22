@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Tabellen abrufen{% endblock %}
+{% block title %}Tabellen suchen{% endblock %}
 {% block content %}
-<h1>Tabellen abrufen</h1>
+<h1>Tabellen suchen</h1>
+<p class="small muted">Sucht im gespeicherten Katalog aller Quellen. Ganze Quellen aktualisieren geht unter <a href="/quellen">Quellen</a>.</p>
 <div class="card">
   <form method="get" action="/tabellen" class="row">
     <label>Suche (Code oder Stichwort)<input name="q" value="{{ q }}" placeholder="z.B. 12411*, nama_10* oder Bevölkerung" style="width:300px"></label>
-    <label>Datenbank<select name="db"><option value="">alle</option>
-      {% for d in DATABASES %}<option value="{{ d }}" {{ 'selected' if d == db }}>{{ DB_LABELS[d] }}</option>{% endfor %}</select></label>
+    <label>Quelle<select name="db"><option value="">alle</option>
+      {% for group, items in SOURCE_GROUPS %}<optgroup label="{{ group }}">
+      {% for d, s in items %}<option value="{{ d }}" {{ 'selected' if d == db }}>{{ s.label }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="live" value="1" {{ 'checked' if live }}> live beim Server suchen (langsam, nur Codes)</label>
     <button>Suchen</button>
   </form>
@@ -20,13 +22,14 @@
   <input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
   <h2>{{ rows | length }} Treffer{% if rows | length >= 200 %} (die ersten 200){% endif %}</h2>
   {% set dbs = rows | map(attribute='database') | unique | list %}
-  {% if dbs | length > 1 %}<p class="warn small">Treffer aus mehreren Datenbanken. Für einen Abruf bitte oben eine Datenbank wählen.</p>{% endif %}
+  {% set multi = dbs | length > 1 %}
+  {% if multi %}<p class="small muted">Treffer aus mehreren Quellen. Ausgewählte werden ohne Filter als ganze Zeitreihe geholt; Filter gibt es, wenn oben eine Quelle gewählt ist.</p>{% endif %}
   <input type="hidden" name="db" value="{{ dbs[0] }}">
   <table>
     <tr><th></th><th>Code</th><th>Titel</th><th>Zeitraum</th><th class="num">Werte</th><th>Zuletzt geholt</th>{% if dbs | length > 1 %}<th>Datenbank</th>{% endif %}</tr>
     {% for r in rows %}
     <tr>
-      <td><input type="checkbox" name="codes" value="{{ r.code }}" {{ 'disabled' if dbs | length > 1 }}></td>
+      <td><input type="checkbox" name="codes" value="{{ r.database ~ '|' ~ r.code if multi else r.code }}"></td>
       <td><a href="/tabellen/{{ r.database }}/{{ r.code }}"><code>{{ r.code }}</code></a></td>
       <td>{{ r.content }}</td>
       <td class="small muted">{{ r.time_range or '' }}</td>
@@ -36,16 +39,14 @@
     </tr>
     {% endfor %}
   </table>
-  {% if dbs | length == 1 %}
   <h2 style="margin-top:18px">Ausgewählte abrufen</h2>
-  <div class="row">
-    <label>Ab Jahr<input name="startyear" value="1900" style="width:90px"></label>
-    <label>Bis Jahr<input name="endyear" style="width:90px"></label>
-    {% if dbs[0] in GENESIS_DATABASES %}<label>Regionalschlüssel<input name="regionalkey" placeholder="z.B. 05*" style="width:120px"></label>{% endif %}
-  </div>
+  {% set filters = [] if multi else SOURCES[dbs[0]].filters %}
+  {% set quick = filters | select('in', ['startyear', 'endyear', 'regionalkey']) | list %}
+  {% if quick %}<div class="row">
+    {% for f in quick %}<label>{{ FILTER_LABELS[f] }}<input name="{{ f }}" {% if f == 'startyear' %}value="1900" {% elif f == 'regionalkey' %}placeholder="z.B. 05*" {% endif %}style="width:110px"></label>{% endfor %}
+  </div>{% endif %}
   <button>Abrufen und speichern</button>
-  <span class="small muted">Weitere Filter gibt es auf der Detailseite einer Tabelle.</span>
-  {% endif %}
+  {% if filters | length > quick | length %}<span class="small muted">Weitere Filter gibt es auf der Detailseite einer Tabelle.</span>{% endif %}
 </form>
 {% elif q and not error %}
 <p class="muted">Keine Treffer.</p>

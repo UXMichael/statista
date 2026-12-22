@@ -57,7 +57,8 @@
   <nav>
     {% set p = request.url.path %}
     <a href="/" class="{{ 'on' if p == '/' }}">Übersicht</a>
-    <a href="/tabellen" class="{{ 'on' if p.startswith('/tabellen') }}">Tabellen abrufen</a>
+    <a href="/quellen" class="{{ 'on' if p.startswith('/quellen') }}">Quellen</a>
+    <a href="/tabellen" class="{{ 'on' if p.startswith('/tabellen') }}">Tabellen suchen</a>
     <a href="/daten" class="{{ 'on' if p.startswith('/daten') }}">Gespeicherte Daten</a>
     <a href="/jobs" class="{{ 'on' if p.startswith('/jobs') }}">Geplante Jobs</a>
     <a href="/laeufe" class="{{ 'on' if p.startswith('/laeufe') }}">Verlauf</a>

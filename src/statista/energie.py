@@ -30,95 +30,16 @@ from typing import Any, Callable
 
 import httpx
 
+from .basis import USER_AGENT, DatasetClient, QuelleError, build_dataset, check_filters, year
 from .client import FileResult
-from .errors import GenesisError
 
 log = logging.getLogger("statista.energie")
 
-#: Die Firewall der EIA (Akamai) weist manche Kennungen mit 403 ab, darunter die des
-#: GENESIS-Clients und „statista/0.1“; diese nahm sie im Test (22.12.2026) an.
-USER_AGENT = f"statista-energie/0.1 python-httpx/{httpx.__version__}"
-
-
-class EnergieError(GenesisError):
-    """Quelle hat die Anfrage abgelehnt oder etwas Unerwartetes geliefert."""
-
-
-def _check_filters(source: str, params: dict[str, Any], allowed: set[str]) -> dict[str, Any]:
-    params = {k: v for k, v in params.items() if v not in (None, "")}
-    if str(params.get("startyear")) == "1900":  # ganze Zeitreihe
-        del params["startyear"]
-    unknown = sorted(params.keys() - allowed)
-    if unknown:
-        raise EnergieError(400, f"{source}: Filter {', '.join(unknown)} gibt es hier nicht")
-    return params
-
-
-def _year(value: Any, name: str) -> int:
-    try:
-        return int(str(value))
-    except ValueError:
-        raise EnergieError(400, f"{name} muss eine Jahreszahl sein, nicht {value!r}") from None
-
-
-class _Client:
-    """Gemeinsames Gerüst: HTTP-Client, Katalog aus festen Einträgen, Live-Suche."""
-
-    base_url: str
-    label = ""
-
-    def __init__(self, *, timeout: float, transport: httpx.BaseTransport | None,
-                 headers: dict[str, str] | None = None) -> None:
-        self._http = httpx.Client(timeout=httpx.Timeout(timeout, connect=30.0), transport=transport,
-                                  follow_redirects=True, headers={"User-Agent": USER_AGENT, **(headers or {})})
-        self._catalog: list[dict[str, Any]] | None = None
-
-    def close(self) -> None:
-        self._http.close()
-
-    def __enter__(self) -> Any:
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        self.close()
-
-    #: 429 wiederholen? Bei einem Stundenlimit (EIA) hilft Warten innerhalb des Laufs nicht.
-    retry_rate_limit = True
-
-    def _get(self, url: str, **params: Any) -> httpx.Response:
-        response = self._http.get(url, params=params or None)
-        # 5xx und ggf. 429 wiederholt der Import selbst, alles andere ist endgültig
-        retryable = response.status_code >= 500 or (response.status_code == 429 and self.retry_rate_limit)
-        if response.is_error and not retryable:
-            raise EnergieError(response.status_code, f"{self.label}: {self._reason(response)}")
-        response.raise_for_status()
-        return response
-
-    def _reason(self, response: httpx.Response) -> str:
-        return f"HTTP {response.status_code} {response.reason_phrase}"
-
-    def _load_catalog(self) -> list[dict[str, Any]]:
-        raise NotImplementedError
-
-    def catalog_items(self) -> list[dict[str, Any]]:
-        if self._catalog is None:
-            self._catalog = self._load_catalog()
-        return self._catalog
-
-    def tables(self, selection: str = "*", pagelength: int = 500) -> list[dict[str, Any]]:
-        prefix = selection.lower().rstrip("*")
-        return [i for i in self.catalog_items() if i["Code"].startswith(prefix)][:pagelength]
-
-    def changed_tables(self, since: date, selection: str = "") -> list[dict[str, Any]]:
-        """Alle Datensätze (es sind nur wenige); ``selection`` filtert nach Code oder Muster."""
-        parts = [p.strip().lower() for p in selection.split(",") if p.strip()]
-        return [i for i in self.catalog_items()
-                if not parts or any(i["Code"].startswith(p.rstrip("*")) if "*" in p else i["Code"] == p
-                                    for p in parts)]
-
+#: Fehler der Energie-Quellen (Name aus der ersten Fassung)
+EnergieError = QuelleError
 
 # ------------------------------------------------------------ weekly oil bulletin
-class OilBulletinClient(_Client):
+class OilBulletinClient(DatasetClient):
     DATABASE = "oilbulletin"
     FORMAT = "xlsx"
     PAGE_URL = "https://energy.ec.europa.eu/data-and-analysis/weekly-oil-bulletin_en"
@@ -155,7 +76,7 @@ class OilBulletinClient(_Client):
                   **params: Any) -> FileResult:
         if name.lower() != self.TABLE:
             raise EnergieError(404, f"Weekly Oil Bulletin: unbekannter Datensatz {name!r}, es gibt nur {self.TABLE}")
-        _check_filters(self.label, params, set())
+        check_filters(self.label, params, set())
         content = self._get(self.history_url()).content
         if content[:2] != b"PK":
             raise EnergieError(-1, "Weekly Oil Bulletin: Download ist keine Excel-Datei")
@@ -231,7 +152,7 @@ def parse_oil_bulletin(content: bytes) -> list[dict[str, Any]]:
 
 
 # --------------------------------------------------------------------------- eia
-class EiaClient(_Client):
+class EiaClient(DatasetClient):
     DATABASE = "eia"
     FORMAT = "eiajson"
     BASE_URL = "https://api.eia.gov/v2/"
@@ -290,15 +211,15 @@ class EiaClient(_Client):
         name = name.lower()
         if name not in self.DATASETS:
             raise EnergieError(404, f"EIA: unbekannter Datensatz {name!r}, möglich: {', '.join(self.DATASETS)}")
-        params = _check_filters(self.label, params, {"startyear", "endyear"})
+        params = check_filters(self.label, params, {"startyear", "endyear"})
         title, frequency, series = self.DATASETS[name]
         query: dict[str, Any] = {"frequency": frequency, "data[0]": "value", "facets[series][]": list(series),
                                  "sort[0][column]": "period", "sort[0][direction]": "asc",
                                  "sort[1][column]": "series", "sort[1][direction]": "asc", "length": self.PAGE}
         if "startyear" in params:
-            query["start"] = f"{_year(params['startyear'], 'startyear')}-01-01"
+            query["start"] = f"{year(params['startyear'], 'startyear')}-01-01"
         if "endyear" in params:
-            query["end"] = f"{_year(params['endyear'], 'endyear')}-12-31"
+            query["end"] = f"{year(params['endyear'], 'endyear')}-12-31"
         data: list[dict[str, Any]] = []
         total = None
         while total is None or len(data) < total:
@@ -352,82 +273,11 @@ def parse(fmt: str, content: bytes, table_code: str, *, title: str = "") -> Any:
     """Rohdatei → :class:`~statista.eurostat.ParsedDataset` mit denselben Spalten wie Eurostat."""
     if fmt == OilBulletinClient.FORMAT:
         return build_dataset(parse_oil_bulletin(content), table_code, title or "Weekly Oil Bulletin",
-                             ("W", "wöchentlich"))
+                             ("W", "wöchentlich"), REGION_LABELS)
     if fmt == EiaClient.FORMAT:
         file_title, rows, freq = parse_eia(content)
         return build_dataset(rows, table_code, title or file_title, freq)
     raise ValueError(f"unbekanntes Format {fmt!r}")
-
-
-def build_dataset(rows: list[dict[str, Any]], table_code: str, title: str, freq: tuple[str, str | None]) -> Any:
-    """Zeilen (``time``, ``region``, ``value_raw``, ``unit``, ``dims``) in Silver-Spalten umwandeln."""
-    import pyarrow as pa
-
-    from .eurostat import ParsedDataset, region_level
-    from .silver import SilverValidationError, column_name
-
-    if not rows:
-        raise SilverValidationError("Datei enthält keine Werte")
-    dims = list(rows[0]["dims"])
-    has_region = any(r["region"] for r in rows)
-    cols: dict[str, list[Any]] = {k: [] for k in ("time", "year", "value", "value_raw", "value_unit", "row_key")}
-    if has_region:
-        cols |= {"region_level": [], "region_level_label": [], "region_code": [], "region_label": []}
-    names = {d: column_name(d) for d in dims}
-    for name in names.values():
-        cols[name], cols[f"{name}_label"] = [], []
-    odd = 0
-    for r in rows:
-        raw = r["value_raw"]
-        value: float | None
-        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-            value = float(raw)
-        else:
-            text = str(raw or "").strip()
-            try:
-                value = float(text) if text else None
-            except ValueError:
-                value, odd = None, odd + 1
-        cols["time"].append(r["time"])
-        cols["year"].append(int(r["time"][:4]) if r["time"][:4].isdigit() else None)
-        cols["value"].append(value)
-        cols["value_raw"].append(None if raw is None else str(raw))
-        cols["value_unit"].append(r["unit"])
-        if has_region:
-            level, level_label = region_level(r["region"])
-            cols["region_level"].append(level)
-            cols["region_level_label"].append(level_label)
-            cols["region_code"].append(r["region"])
-            cols["region_label"].append(REGION_LABELS.get(r["region"]))
-        for d, name in names.items():
-            code, label = r["dims"][d]
-            cols[name].append(code)
-            cols[f"{name}_label"].append(label)
-        key = [r["time"]] + ([f"geo={r['region']}"] if has_region else []) + [f"{d}={r['dims'][d][0]}" for d in dims]
-        cols["row_key"].append("|".join(key))
-    n = len(rows)
-    duplicates = n - len(set(cols["row_key"]))
-    if duplicates:
-        raise SilverValidationError(f"{duplicates} Zeilen mit gleicher Merkmalskombination")
-    text, int32 = pa.string(), pa.int32()
-    columns: dict[str, Any] = {
-        "table_code": pa.array([table_code] * n, text), "statistic_code": pa.array([table_code] * n, text),
-        "statistic_label": pa.array([title or None] * n, text),
-        "time_code": pa.array([freq[0]] * n, text), "time_label": pa.array([freq[1]] * n, text),
-        "time": pa.array(cols["time"], text), "year": pa.array(cols["year"], int32),
-    }
-    if has_region:
-        columns |= {k: pa.array(cols[k], text)
-                    for k in ("region_level", "region_level_label", "region_code", "region_label")}
-    columns |= {"value_unit": pa.array(cols["value_unit"], text), "value": pa.array(cols["value"], pa.float64()),
-                "value_raw": pa.array(cols["value_raw"], text), "value_flag": pa.nulls(n, text),
-                "value_seq": pa.array([1] * n, int32), "row_key": pa.array(cols["row_key"], text)}
-    for name in names.values():
-        columns[name] = pa.array(cols[name], text)
-        columns[f"{name}_label"] = pa.array(cols[f"{name}_label"], text)
-    warnings = [f"{odd} Werte sind keine Zahl (siehe value_raw)"] if odd else []
-    fields = [pa.field(k, v.type, nullable=k not in {"table_code", "row_key"}) for k, v in columns.items()]
-    return ParsedDataset(table_code, title, pa.table(list(columns.values()), schema=pa.schema(fields)), warnings)
 
 
 SOURCES: dict[str, Callable[[], Any]] = {
@@ -441,4 +291,4 @@ ATTRIBUTION = {
 }
 
 __all__ = ["ATTRIBUTION", "EiaClient", "EnergieError", "FORMATS", "OilBulletinClient", "SOURCES",
-           "build_dataset", "parse", "parse_eia", "parse_oil_bulletin"]
+           "USER_AGENT", "build_dataset", "parse", "parse_eia", "parse_oil_bulletin"]

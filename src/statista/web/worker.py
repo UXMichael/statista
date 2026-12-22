@@ -46,7 +46,7 @@ class Task:
     queued_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def describe(self) -> str:
-        dbs = ", ".join(self.databases)
+        dbs = ", ".join(DATABASE_LABELS.get(d, d) for d in self.databases)
         if self.kind == "catalog":
             return f"Katalog aktualisieren ({dbs})"
         if self.kind == "silver":
@@ -54,10 +54,13 @@ class Task:
         if self.kind == "tables":
             n = sum(len(v) for v in self.tables.values())
             names = ", ".join(t for v in self.tables.values() for t in v[:3])
-            return f"{n} Tabelle(n) abrufen: {names}{' …' if n > 3 else ''}"
-        span = f"seit {self.since:%d.%m.%Y}" if self.since else f"letzte {self.months} Monate"
+            return f"{n} Tabelle(n) abrufen ({dbs}): {names}{' …' if n > 3 else ''}"
         sel = f", Auswahl {self.selection}" if self.selection else ""
-        return f"Geänderte Tabellen {span} ({dbs}{sel})"
+        # Der Zeitraum zählt nur bei GENESIS und Eurostat-Mustern
+        if any(SOURCES[d].uses_period for d in self.databases if d in SOURCES):
+            span = f"seit {self.since:%d.%m.%Y}" if self.since else f"letzte {self.months} Monate"
+            return f"Aktualisieren {span}: {dbs}{sel}"
+        return f"Aktualisieren: {dbs}{sel}"
 
 
 def free_disk_gb(path: str | None = None) -> float | None:

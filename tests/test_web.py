@@ -7,7 +7,7 @@ import io
 import os
 import uuid
 import zipfile
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote, unquote_plus
 
 import httpx
 import pytest
@@ -33,7 +33,10 @@ def test_task_description_and_schedule_mapping():
     assert "1 Tabelle(n)" in t.describe() and t.trigger == "Zeitplan „Nacht“"
     m = task_from_schedule({"name": "x", "mode": "modified", "databases": ["destatis"], "months": 2,
                             "selection": "12*", "params": {}})
-    assert m.describe() == "Geänderte Tabellen letzte 2 Monate (destatis, Auswahl 12*)"
+    assert m.describe() == "Aktualisieren letzte 2 Monate: Destatis (GENESIS-Online), Auswahl 12*"
+    # Quellen mit festen Datensätzen kennen keinen Zeitraum
+    assert Task("modified", ["oilbulletin", "ezb"], months=3).describe() == \
+        "Aktualisieren: EU Weekly Oil Bulletin, EZB Wechselkurse"
 
 
 def test_cron_validation():
@@ -172,10 +175,12 @@ def test_ui_eurostat(dsn):
         assert [f["id"] for f in st.silver_pending()] == [row["id"]]
     assert "nama_10_pc.sdmxcsv.csv.gz" in web.get("/tabellen/eurostat/nama_10_pc").text
     home = web.get("/").text
-    assert 'value="eurostat" >' in home and 'value="destatis" checked' in home
-    # Ohne Auswahl importiert die Oberfläche weiter nur die deutschen Datenbanken
-    web.post("/import", data={"months": "1"}, follow_redirects=False)
-    assert worker.pending.pop().databases == ["destatis", "regionalstatistik"]
+    assert 'value="eurostat" checked' in home and 'value="ezb" checked' in home and "Zeitraum für GENESIS" in home
+    # Ohne Auswahl wird nichts eingereiht
+    empty = web.post("/import", data={"months": "1"}, follow_redirects=False)
+    assert "Keine" in unquote(empty.headers["location"]) and not worker.pending
+    web.post("/import", data={"months": "1", "databases": ["eurostat", "ezb"]}, follow_redirects=False)
+    assert worker.pending.pop().databases == ["eurostat", "ezb"]
 
 
 def test_migration_marks_old_filtered_fetches(dsn):
@@ -283,3 +288,52 @@ def test_ui_energie(dsn):
     with FetchLog(dsn) as st:
         (row,) = st.fetches(status="ok")
         assert (row["table_code"], row["format"]) == ("wob_preise", "xlsx")
+
+
+def test_ui_sources_page(dsn):
+    from test_energie import wob_client
+    from test_ezb import make_client as ezb_client
+
+    s3 = FakeS3()
+    clients = {"oilbulletin": wob_client, "ezb": lambda: ezb_client([])}
+    factories = dict(state_factory=lambda: FetchLog(dsn), client_factory=lambda db: clients[db](),
+                     store_factory=lambda: RawStore(S3Settings(bucket="raw"), client=s3))
+    worker = Worker(intervals={"oilbulletin": 0, "ezb": 0}, **factories)
+    web = TestClient(create_app(worker=worker, start_background=False, **factories))
+    with FetchLog(dsn) as st:
+        st.migrate()  # macht sonst der Start der Oberfläche
+    page = web.get("/quellen")
+    assert page.status_code == 200 and "EZB Wechselkurse" in page.text and "Energiepreise" in page.text
+    assert "noch nicht bekannt" in page.text  # Katalog leer
+
+    worker.run_task(Task("catalog", ["oilbulletin", "ezb"]))
+    page = web.get("/quellen").text
+    assert "eurokurse_taeglich" in page and "wob_preise" in page and "keine Filter" in page
+
+    def submit(db, data):
+        r = web.post(f"/quellen/{db}/import", data=data, follow_redirects=False)
+        assert r.status_code == 303
+        return worker.pending.pop() if worker.pending else unquote_plus(r.headers["location"])
+
+    # Datensätze auswählen: nur Filter, die die Quelle kennt
+    t = submit("ezb", {"action": "auswahl", "codes": "eurokurse_taeglich", "startyear": "2020",
+                       "regionalkey": "05*"})
+    assert (t.kind, t.tables, t.params) == ("tables", {"ezb": ["eurokurse_taeglich"]}, {"startyear": "2020"})
+    assert "Keinen Datensatz" in submit("ezb", {"action": "auswahl"})
+    t = submit("oilbulletin", {"action": "alle", "selection": "egal"})
+    assert (t.kind, t.databases, t.selection) == ("modified", ["oilbulletin"], "")
+    # Eurostat: Themen und weitere Codes werden zur Auswahl
+    t = submit("eurostat", {"themes": ["energie", "bip"], "selection": "demo_gind", "months": "6"})
+    assert (t.selection, t.months) == ("energie,bip,demo_gind", 6)
+    t = submit("destatis", {"selection": "12411*", "months": "2", "force": "true"})
+    assert (t.selection, t.months, t.force) == ("12411*", 2, True)
+
+    # Treffer aus mehreren Quellen gemeinsam abrufen, ohne Filter
+    web.post("/abruf", data={"codes": ["ezb|eurokurse_monatlich", "oilbulletin|wob_preise"], "endyear": "2020"},
+             follow_redirects=False)
+    t = worker.pending.pop()
+    assert t.tables == {"ezb": ["eurokurse_monatlich"], "oilbulletin": ["wob_preise"]} and t.params == {}
+    search = web.get("/tabellen", params={"q": "wob", "db": ""}).text
+    assert 'value="oilbulletin|wob_preise"' not in search or "mehreren Quellen" in search
+    detail = web.get("/tabellen/ezb/eurokurse_taeglich").text
+    assert 'name="startyear"' in detail and 'name="timeslices"' not in detail and "EZB-Statistiken" in detail

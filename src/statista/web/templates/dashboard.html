@@ -34,20 +34,24 @@
 
 <div class="grid">
   <div class="card">
-    <h2>Geänderte Tabellen importieren</h2>
+    <h2>Quellen aktualisieren</h2>
     <form method="post" action="/import">
-      <div class="row">
-        {% for d in DATABASES %}<label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="databases" value="{{ d }}" {{ 'checked' if d in GENESIS_DATABASES }}> {{ DB_LABELS[d] }}</label>{% endfor %}
-      </div>
-      <div class="row">
-        <label>Zeitraum (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
-        <label>Nur Statistik/Tabelle (optional)<input name="selection" placeholder="z.B. 12411* oder bip"></label>
+      {% for group, items in SOURCE_GROUPS %}
+      <p class="small muted" style="margin:6px 0 2px">{{ group }}</p>
+      {% for db, s in items %}
+      <label class="small" style="display:flex;gap:8px;align-items:baseline;margin:2px 0">
+        <input type="checkbox" name="databases" value="{{ db }}" checked>
+        <span><b>{{ s.label }}</b> <span class="muted">· {{ s.description }}</span></span></label>
+      {% endfor %}{% endfor %}
+      <div class="row" style="margin-top:12px">
+        <label title="Zählt nur bei GENESIS-Statistiken und Eurostat-Mustern; alle anderen Quellen holen einfach, was neuer ist als der letzte Abruf">Zeitraum für GENESIS (Monate)<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
         <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="force" value="true"> auch bereits aktuelle neu holen</label>
       </div>
       <button>Jetzt starten</button>
     </form>
-    <p class="small muted">Holt alle Tabellen, deren Statistik im Zeitraum aktualisiert wurde, als ganze Zeitreihe.</p>
-    <p class="small muted">Eurostat: ohne Auswahl kommen die Themen {% for t in EUROSTAT_THEMES.values() %}{{ t[0] }}{{ ', ' if not loop.last }}{% endfor %}. Im Auswahlfeld gehen auch einzelne Themen ({% for k in EUROSTAT_THEMES %}<code>{{ k }}</code>{{ ', ' if not loop.last }}{% endfor %}), Codes wie <code>demo_pjan</code> oder Muster wie <code>nama_10*</code>.</p>
+    <p class="small muted">Holt je Quelle alles, was seit dem letzten Abruf neu ist, als ganze Zeitreihe. Eurostat ohne Auswahl: die Themen
+      {% for t in EUROSTAT_THEMES.values() %}{{ t[0] }}{{ ', ' if not loop.last }}{% endfor %}.
+      Themen, einzelne Datensätze und Filter je Quelle gibt es unter <a href="/quellen">Quellen</a>.</p>
   </div>
 
   <div class="card">

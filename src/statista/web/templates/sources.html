@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Quellen{% endblock %}
+{% block content %}
+<h1>Quellen</h1>
+<p class="muted small">Jede Quelle mit den Optionen, die sie wirklich kennt. Alle Abrufe laufen nacheinander in derselben
+  Warteschlange; danach werden die Daten {{ 'automatisch' if worker.silver_auto else 'auf Knopfdruck (Übersicht)' }} in die Silver-Schicht übernommen.</p>
+
+{% for group, items in SOURCE_GROUPS %}
+<h2 style="margin-top:22px">{{ group }}</h2>
+<div class="grid">
+{% for db, s in items %}
+  {% set st = storage.get(db) %}{% set cat = catalog.get(db) %}
+  <form method="post" action="/quellen/{{ db }}/import" class="card" id="{{ db }}">
+    <h2 style="margin-bottom:4px">{{ s.label }}</h2>
+    <p class="small" style="margin:0 0 6px">{{ s.description }}</p>
+    <p class="small muted" style="margin:0 0 10px">
+      {% if st %}{{ st.tables }} {{ 'Tabellen' if s.kind == 'genesis' else 'Datensätze' }} gespeichert ({{ st.bytes | bytes }}), zuletzt {{ st.last | dt }}
+      {% else %}Noch nichts gespeichert.{% endif %}
+      {% if s.link %}· <a href="{{ s.link }}" target="_blank" rel="noopener">Website</a>{% endif %}</p>
+
+    {% if s.kind == 'genesis' %}
+      <div class="row">
+        <label>Statistiken geändert in den letzten … Monaten<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
+        <label>Nur (optional)<input name="selection" placeholder="{{ s.selection_hint }}" style="width:220px"></label>
+      </div>
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" name="force" value="true"> auch bereits aktuelle Tabellen neu holen</label>
+      <button>Geänderte Tabellen holen</button>
+      <a class="small" href="/tabellen?db={{ db }}" style="margin-left:10px">Einzelne Tabellen suchen</a>
+      {% if cat %}<p class="small muted" style="margin:10px 0 0">Katalog: {{ cat.tables }} Tabellen, Stand {{ cat.refreshed | dt }}</p>{% endif %}
+
+    {% elif s.kind == 'themen' %}
+      <p class="small muted" style="margin:0 0 6px">Themen (ohne Auswahl: alle)</p>
+      <div class="row">
+        {% for key, (label, codes) in EUROSTAT_THEMES.items() %}
+        <label style="flex-direction:row;gap:6px;align-items:center" title="{{ codes | join(', ') }}"><input type="checkbox" name="themes" value="{{ key }}"> {{ label }}</label>
+        {% endfor %}
+      </div>
+      <div class="row">
+        <label>Weitere Codes oder Muster<input name="selection" placeholder="z.B. demo_gind, nama_10*" style="width:220px"></label>
+        <label>Muster: geändert in den letzten … Monaten<input type="number" name="months" value="3" min="1" max="120" style="width:90px"></label>
+      </div>
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" name="force" value="true"> auch bereits aktuelle neu holen</label>
+      <button>Aktualisieren</button>
+      <a class="small" href="/tabellen?db={{ db }}" style="margin-left:10px">Datensätze suchen</a>
+
+    {% else %}
+      {% set rows = datasets.get(db) or [] %}
+      {% if rows %}
+      <table class="small">
+        {% for r in rows %}<tr>
+          <td style="width:24px"><input type="checkbox" name="codes" value="{{ r.code }}"></td>
+          <td><a href="/tabellen/{{ db }}/{{ r.code }}"><code>{{ r.code }}</code></a><br><span class="muted">{{ r.content }}</span></td>
+          <td class="muted" style="white-space:nowrap">{{ r.time_range or '' }}</td>
+          <td style="white-space:nowrap">{% if r.last_fetch_id %}<a href="/daten/{{ r.last_fetch_id }}/download">{{ r.last_fetch | dt }}</a>{% else %}<span class="muted">nie</span>{% endif %}</td>
+        </tr>{% endfor %}
+      </table>
+      {% if s.filters %}<div class="row" style="margin-top:10px">
+        {% for f in s.filters %}<label>{{ FILTER_LABELS[f] }}<input name="{{ f }}" style="width:90px"></label>{% endfor %}
+      </div>{% else %}<p class="small muted">Es gibt nur die ganze Zeitreihe, keine Filter.</p>{% endif %}
+      <button name="action" value="alle">Alle aktualisieren</button>
+      <button name="action" value="auswahl" class="secondary">Ausgewählte holen</button>
+      {% else %}
+      <p class="small warn">Die Datensätze sind noch nicht bekannt. „Alle aktualisieren“ lädt sie, oder den Katalog auf der Übersicht neu laden.</p>
+      <button name="action" value="alle">Alle aktualisieren</button>
+      {% endif %}
+    {% endif %}
+    <p class="small muted" style="margin:12px 0 0">{{ s.attribution }}{% if s.kind != 'genesis' %} · Nutzung auch kommerziell, Quelle nennen{% endif %}</p>
+  </form>
+{% endfor %}
+</div>
+{% endfor %}
+{% endblock %}
