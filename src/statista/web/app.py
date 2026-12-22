@@ -17,7 +17,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from .. import eurostat
+from .. import energie, eurostat
 from ..errors import GenesisError
 from ..sources import GENESIS_DATABASES, SOURCES, open_client
 from ..state import FetchLog
@@ -222,8 +222,8 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
     def table_detail(request: Request, db: str, code: str):
         if db not in SOURCES or not TABLE_CODE.match(code):
             raise HTTPException(404)
-        if db == eurostat.DATABASE:
-            return eurostat_detail(request, code.lower())
+        if db == eurostat.DATABASE or db in energie.SOURCES:
+            return dataset_detail(request, db, code.lower())
         meta, statistic, variables, error = None, None, [], None
         try:
             with client_factory(db) as client:
@@ -251,13 +251,14 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
                       statistic=statistic, variables=variables, history=history,
                       filter_fields=FILTER_FIELDS)
 
-    def eurostat_detail(request: Request, code: str) -> HTMLResponse:
+    def dataset_detail(request: Request, db: str, code: str) -> HTMLResponse:
+        """Quellen ohne GENESIS-Metadaten: Eurostat, Weekly Oil Bulletin, EIA."""
         with state_factory() as state:
-            entry = state.catalog_entry(eurostat.DATABASE, code)
-            history = [h for h in state.fetches(database=eurostat.DATABASE, table=code, limit=50)
-                       if h["table_code"] == code]
-        return render(request, "eurostat_detail.html", db=eurostat.DATABASE, code=code, entry=entry,
-                      history=history, excerpt=eurostat.DATASET_KEYS.get(code), max_values=eurostat.MAX_VALUES)
+            entry = state.catalog_entry(db, code)
+            history = [h for h in state.fetches(database=db, table=code, limit=50) if h["table_code"] == code]
+        return render(request, "eurostat_detail.html", db=db, code=code, entry=entry, history=history,
+                      excerpt=eurostat.DATASET_KEYS.get(code) if db == eurostat.DATABASE else None,
+                      max_values=eurostat.MAX_VALUES, attribution=energie.ATTRIBUTION.get(db))
 
     @app.get("/merkmale/{db}/{code}", response_class=HTMLResponse)
     def variable_values(request: Request, db: str, code: str, tabelle: str = ""):

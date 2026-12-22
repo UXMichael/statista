@@ -180,8 +180,11 @@ def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, source:
     params = params or {}
     if result.is_gzip:
         ext = f"{fmt}.csv.gz"
+    elif fmt == "xlsx":  # ist selbst ein ZIP
+        ext = fmt
     else:
-        ext = f"{fmt}.zip" if result.is_zip else {"ffcsv": "ffcsv.csv", "sdmxcsv": "sdmxcsv.csv"}.get(fmt, fmt)
+        ext = f"{fmt}.zip" if result.is_zip else {"ffcsv": "ffcsv.csv", "sdmxcsv": "sdmxcsv.csv",
+                                                  "eiajson": "json"}.get(fmt, fmt)
     variant = _variant(params)
     return store.put_raw(
         ref.database, ref.statistic, ref.table, result.content,

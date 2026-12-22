@@ -260,3 +260,26 @@ def test_worker_stops_at_storage_limit(monkeypatch):
     assert w._should_stop() and "Obergrenze 20 GB" in w.last_error
     monkeypatch.setenv("STATISTA_MAX_STORAGE_GB", "50")
     assert not Worker(state_factory=State)._should_stop()
+
+
+def test_ui_energie(dsn):
+    from test_energie import eia_client, wob_client
+
+    pytest.importorskip("openpyxl")
+    s3 = FakeS3()
+    clients = {"oilbulletin": wob_client, "eia": lambda: eia_client([])}
+    factories = dict(state_factory=lambda: FetchLog(dsn), client_factory=lambda db: clients[db](),
+                     store_factory=lambda: RawStore(S3Settings(bucket="raw"), client=s3))
+    worker = Worker(intervals={"oilbulletin": 0, "eia": 0}, **factories)
+    web = TestClient(create_app(worker=worker, start_background=False, **factories))
+    worker.run_task(Task("catalog", ["oilbulletin", "eia"]))
+    wob = web.get("/tabellen/oilbulletin/wob_preise")
+    assert wob.status_code == 200 and "Weekly Oil Bulletin" in wob.text and "Filter gibt es nicht" in wob.text
+    assert "Eurostat-Datenbrowser" not in wob.text and 'name="startyear"' not in wob.text
+    eia = web.get("/tabellen/eia/rohoel_spot")
+    assert eia.status_code == 200 and 'name="startyear"' in eia.text and 'name="timeslices"' not in eia.text
+    web.post("/abruf", data={"db": "oilbulletin", "codes": "wob_preise"}, follow_redirects=False)
+    worker.run_task(worker.pending.pop())
+    with FetchLog(dsn) as st:
+        (row,) = st.fetches(status="ok")
+        assert (row["table_code"], row["format"]) == ("wob_preise", "xlsx")

@@ -10,8 +10,9 @@
   <p class="small">{% if entry.time_range %}Zeitraum: {{ entry.time_range }}{% endif %}
     {% if entry.value_count %} · {{ '{:,}'.format(entry.value_count).replace(',', '.') }} Werte{% endif %}</p>
   {% else %}<p class="warn">Nicht im gespeicherten Katalog. Lade den Katalog auf der Übersicht neu oder prüfe den Code.</p>{% endif %}
-  <p class="small"><a href="https://ec.europa.eu/eurostat/databrowser/view/{{ code }}/default/table?lang=de" target="_blank" rel="noopener">Im Eurostat-Datenbrowser ansehen</a>
+  {% if db == 'eurostat' %}<p class="small"><a href="https://ec.europa.eu/eurostat/databrowser/view/{{ code }}/default/table?lang=de" target="_blank" rel="noopener">Im Eurostat-Datenbrowser ansehen</a>
     <span class="muted">· Quelle: Eurostat</span></p>
+  {% elif attribution %}<p class="small muted">{{ attribution }} · Nutzung auch kommerziell, Quelle nennen</p>{% endif %}
   {% if excerpt %}<p class="small warn">Der ganze Datensatz ist zu groß. Geholt wird ein fester Ausschnitt: <code>{{ excerpt }}</code></p>
   {% elif entry and entry.value_count and entry.value_count > max_values %}<p class="small warn">Mehr als {{ '{:,}'.format(max_values).replace(',', '.') }} Werte liefert Eurostat nicht auf einmal. Bitte Jahre eingrenzen.</p>{% endif %}
 </div>
@@ -20,11 +21,12 @@
   <h2>Abrufen</h2>
   <input type="hidden" name="db" value="{{ db }}">
   <input type="hidden" name="codes" value="{{ code }}">
-  <div class="row">
+  {% if db == 'oilbulletin' %}<p class="small muted">Die Excel-Datei enthält immer die ganze Historie seit 2005; Filter gibt es nicht.</p>
+  {% else %}<div class="row">
     <label>{{ FILTER_LABELS.startyear }}<input name="startyear" value="1900" style="width:100px"></label>
     <label>{{ FILTER_LABELS.endyear }}<input name="endyear" style="width:100px"></label>
-    <label>{{ FILTER_LABELS.timeslices }}<input name="timeslices" style="width:100px"></label>
-  </div>
+    {% if db == 'eurostat' %}<label>{{ FILTER_LABELS.timeslices }}<input name="timeslices" style="width:100px"></label>{% endif %}
+  </div>{% endif %}
   <button>Abrufen und speichern</button>
 </form>
 

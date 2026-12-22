@@ -7,7 +7,8 @@ Python-Client für die GENESIS-Webservices (REST/JSON, Version 2020) von
 | GENESIS-Online (Destatis) | `https://genesis.destatis.de/genesisWS/rest/2020/` |
 | Regionaldatenbank Deutschland | `https://www.regionalstatistik.de/genesisws/rest/2020/` |
 
-Dazu kommen Daten aus ganz Europa von [Eurostat](#eurostat-europa).
+Dazu kommen Daten aus ganz Europa von [Eurostat](#eurostat-europa) sowie
+[Kraftstoff-, Heizöl- und Rohölpreise](#energie--und-ölpreise).
 
 Beide Datenbanken laufen auf GENESIS und haben dieselbe API. Beide veröffentlichen
 eine OpenAPI-3.0-Spezifikation (`…/rest/2020/GOJsonApi.json`); Kopien davon liegen in
@@ -180,7 +181,7 @@ Eurostat liefert vergleichbare Daten für die EU, die EFTA-Staaten und Beitritts
 Der Import nutzt dieselbe Warteschlange, Ablage und Oberfläche wie die deutschen Datenbanken.
 
 ```bash
-docker compose run --rm ingest ingest --databases eurostat                     # alle vier Themen
+docker compose run --rm ingest ingest --databases eurostat                     # alle Themen
 docker compose run --rm ingest ingest --databases eurostat --selection bip     # ein Thema
 docker compose run --rm ingest ingest --databases eurostat --selection "demo_gind,nama_10*"
 ```
@@ -191,6 +192,7 @@ docker compose run --rm ingest ingest --databases eurostat --selection "demo_gin
 | `arbeitsmarkt` | `une_rt_a`, `une_rt_m` (Arbeitslosigkeit jährlich/monatlich), `lfsi_emp_a` (Erwerbstätigkeit), `lfst_r_lfu3rt` (Arbeitslosenquote NUTS 2) |
 | `bip` | `nama_10_gdp`, `nama_10_pc` (pro Kopf), `nama_10r_2gdp` (NUTS 2) |
 | `preise` | `prc_hicp_minr` (Verbraucherpreise, monatlich, nur Ausschnitt) |
+| `energie` | `nrg_pc_204`, `nrg_pc_205` (Strompreise Haushalte/Nicht-Haushalte), `nrg_pc_202`, `nrg_pc_203` (Gaspreise), halbjährlich |
 
 - **Themen und einzelne Codes** werden immer geprüft und nur bei neuerem Stand geladen. **Muster** wie
   `nama_10*` liefern nur Datensätze, die im gewählten Zeitraum aktualisiert wurden.
@@ -199,7 +201,7 @@ docker compose run --rm ingest ingest --databases eurostat --selection "demo_gin
   Vorjahresrate für Insgesamt, die 13 Abteilungen, Energie, Nahrungsmittel und Kernrate
   (`DATASET_KEYS` in `eurostat.py`).
 - **Arbeitsspeicher:** Die Übernahme nach Silver braucht grob 1,3 GB je 1 Mio. Werte (gemessen: 6 GB bei
-  4,5 Mio.). Die Datensätze der vier Themen liegen bei höchstens gut 1 Mio.; Muster können größere treffen.
+  4,5 Mio.). Die Datensätze der Themen liegen bei höchstens gut 1 Mio.; Muster können größere treffen.
 - **Filter** gibt es nur nach Jahren.
 - **Großbritannien** fehlt in Datensätzen, die Eurostat seit 2021 neu erstellt oder aktualisiert hat.
 - **Quellenangabe:** „Eurostat“. Die Daten dürfen auch kommerziell genutzt werden, mit einzelnen
@@ -216,6 +218,41 @@ WHERE unit = 'CP_EUR_HAB' AND na_item = 'B1GQ' AND region_level = 'NUTS0' ORDER 
 ```
 
 Weitere Quellen lassen sich in `src/statista/sources.py` eintragen; dort steht, was ein Client können muss.
+
+## Energie- und Ölpreise
+
+Zwei weitere Quellen. Beide dürfen auch **kommerziell** genutzt werden, wenn die Quelle genannt wird
+(`src/statista/energie.py`). Strom- und Gaspreise kommen über das Eurostat-Thema `energie` (siehe oben).
+
+| Datenbank | Datensatz | Inhalt | Quellenangabe |
+|---|---|---|---|
+| `oilbulletin` | `wob_preise` | EU Weekly Oil Bulletin: Verbraucherpreise für Euro-Super 95, Diesel, Heizöl leicht/schwer und Autogas je EU-Land (bis 2020 auch UK), EU und Euroraum, wöchentlich seit 2005, mit und ohne Steuern, in EUR je 1000 l bzw. je t | „Europäische Kommission, Weekly Oil Bulletin“ |
+| `eia` | `rohoel_spot` | Rohöl-Spotpreise Brent und WTI je Handelstag seit 1986/87, US-Dollar je Barrel | „U.S. Energy Information Administration (EIA)“ |
+
+```bash
+docker compose run --rm ingest ingest --databases oilbulletin,eia
+```
+
+- **Oil Bulletin:** keine Schnittstelle. Geholt wird die Excel-Datei mit der ganzen Historie (4,5 MB);
+  ihre Adresse wird bei jedem Abruf von der Bulletin-Seite gelesen. Die Datei hat keinen Änderungsstempel,
+  deshalb holt der Import sie höchstens einmal am Tag neu. Filter gibt es nicht. Braucht `openpyxl`
+  (Extra `energie`, im Docker-Image enthalten). Griechenland heißt wie bei Eurostat `EL`, der Euroraum `EA`.
+- **EIA:** Schlüssel kostenlos unter https://www.eia.gov/opendata/register.php, in `.env` als `EIA_API_KEY`.
+  Er geht im Header mit, nicht in der Adresse. Ohne ihn gilt der `DEMO_KEY` mit 10 Abrufen je Stunde;
+  ein Vollabruf braucht etwa 6 (die API liefert höchstens 5.000 Zeilen je Anfrage). Filter: Jahre.
+- **Nicht dabei**, weil nicht frei für kommerzielle Nutzung: Day-Ahead-Strompreise von ENTSO-E und
+  Energy-Charts (Börsenpreise, Lizenz der Strombörsen), Tankerkönig (keine Weitergabe laut AGB) und
+  Aktienkurse (alle kostenlosen Angebote nur privat/nicht-kommerziell).
+
+**Silver:** `oilbulletin.wob_preise` und `eia.rohoel_spot` mit denselben Spalten wie bei Eurostat, zusätzlich
+`produkt`/`steuern` (`MIT`, `OHNE`) bzw. `reihe` (`RBRTE` = Brent, `RWTC` = WTI). Die Oil-Bulletin-Tabelle hat
+`region_code` und passt damit zu den Europakarten in `geo.europa`.
+
+```sql
+SELECT region_label, value / 1000 AS eur_je_liter FROM iceberg.oilbulletin.wob_preise
+WHERE produkt = 'euro95' AND steuern = 'MIT' AND region_level = 'NUTS0'
+  AND time = (SELECT max(time) FROM iceberg.oilbulletin.wob_preise) ORDER BY value DESC;
+```
 
 ## Silver-Schicht (Iceberg)
 
