@@ -211,7 +211,8 @@ def _schemas() -> tuple[Any, Any]:
     return regionen, flaechen
 
 
-def write_tables(catalog: Any, regions: list[dict], parts: list[dict], levels: list[str]) -> None:
+def write_tables(catalog: Any, regions: list[dict], parts: list[dict], levels: list[str],
+                 names: tuple[str, str] = ("regionen", "regionen_flaechen")) -> None:
     """``geo.regionen`` und ``geo.regionen_flaechen`` schreiben; ersetzt die geladenen Ebenen."""
     import pyarrow as pa
     from pyiceberg.expressions import In
@@ -221,7 +222,7 @@ def write_tables(catalog: Any, regions: list[dict], parts: list[dict], levels: l
         catalog.create_namespace(NAMESPACE)
     except Exception:  # noqa: BLE001 - existiert schon
         pass
-    for name, schema, rows in (("regionen", s_reg, regions), ("regionen_flaechen", s_parts, parts)):
+    for name, schema, rows in ((names[0], s_reg, regions), (names[1], s_parts, parts)):
         data = pa.Table.from_pylist(rows, schema=schema)
         ident = f"{NAMESPACE}.{name}"
         try:

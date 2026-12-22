@@ -70,7 +70,11 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--older-than-days", type=int, default=7, help="maintain: Snapshots und verwaiste Dateien älter als N Tage (Dateien mindestens 1 Tag)")
     s.add_argument("-v", "--verbose", action="store_true")
 
-    geo = sub.add_parser("geo", help="Gebietsgrenzen (BKG VG250) für Karten nach Iceberg laden (geo.regionen)")
+    geo = sub.add_parser("geo", help="Gebietsgrenzen für Karten nach Iceberg laden: Deutschland (BKG) "
+                                        "oder mit --europa die NUTS-Regionen (EuroGeographics)")
+    geo.add_argument("--europa", action="store_true",
+                     help="NUTS-Regionen nach geo.europa laden; Schlüssel in EUROGEOGRAPHICS_TOKEN oder --datei")
+    geo.add_argument("--datei", help="Mit --europa: EuroGlobalMap als GeoPackage (.gpkg oder .zip)")
     geo.add_argument("--ebenen", default="DINSG,DLAND,REGBEZ,KREISE,GEMEINDE",
                      help="Kommagetrennt: DINSG, DLAND, REGBEZ, KREISE, GEMEINDE (Standard: alle)")
     geo.add_argument("-v", "--verbose", action="store_true")
@@ -149,11 +153,35 @@ def _geo(args: argparse.Namespace) -> int:
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("httpx", "httpcore"):  # Adressen können den Schlüssel enthalten
+        logging.getLogger(name).setLevel(logging.WARNING)
+    if args.europa or args.datei:
+        return _geo_europa(args)
     result = geo.load([e.strip() for e in args.ebenen.split(",") if e.strip()])
     for level, n in result.regions.items():
         print(f"{geo.LEVELS[level].label}: {n} Gebiete", file=sys.stderr)
     print(f"Teilflächen: {result.parts}. Quelle: {geo.ATTRIBUTION}", file=sys.stderr)
+    return 0
+
+
+def _geo_europa(args: argparse.Namespace) -> int:
+    from . import geo_europa
+
+    try:
+        result = geo_europa.load(args.datei)
+    except geo_europa.GeoSourceError as exc:
+        print(f"Europakarten: {exc}", file=sys.stderr)
+        return 1
+    for label, n in result.regions.items():
+        print(f"{label}: {n} Gebiete", file=sys.stderr)
+    print(f"Länder: {', '.join(result.countries)}", file=sys.stderr)
+    print(f"Teilflächen: {result.parts}. Quelle: {geo_europa.ATTRIBUTION}", file=sys.stderr)
+    if not result.missing:
+        print("Abgleich: noch keine Eurostat-Tabellen vorhanden", file=sys.stderr)
+    for table, (used, missing) in result.missing.items():
+        more = " …" if len(missing) > 15 else ""
+        rest = f", ohne Fläche: {', '.join(missing[:15])}{more}" if missing else ""
+        print(f"Abgleich {table}: {used - len(missing)} von {used} Regionen haben eine Fläche{rest}", file=sys.stderr)
     return 0
 
 

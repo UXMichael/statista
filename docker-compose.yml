@@ -211,7 +211,13 @@ services:
         condition: service_healthy
       lakekeeper:
         condition: service_healthy
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Nur für "geo --europa" (Webdienst von EuroGeographics)
+      EUROGEOGRAPHICS_TOKEN: ${EUROGEOGRAPHICS_TOKEN:-}
+    volumes:
+      # Ablage für heruntergeladene Grenzdaten (geo --europa --datei /geodaten/…)
+      - ./geodaten:/geodaten:ro
     command: ["ingest", "--months", "3"]
 
 volumes:
