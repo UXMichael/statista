@@ -174,7 +174,8 @@ def _geo_europa(args: argparse.Namespace) -> int:
         return 1
     for label, n in result.regions.items():
         print(f"{label}: {n} Gebiete", file=sys.stderr)
-    print(f"Länder: {', '.join(result.countries)}", file=sys.stderr)
+    print(f"Länder mit Regionen: {', '.join(result.countries)}", file=sys.stderr)
+    print(f"Nur als ganzer Staat: {', '.join(result.states) or 'keine'}", file=sys.stderr)
     print(f"Teilflächen: {result.parts}. Quelle: {geo_europa.ATTRIBUTION}", file=sys.stderr)
     if not result.missing:
         print("Abgleich: noch keine Eurostat-Tabellen vorhanden", file=sys.stderr)
