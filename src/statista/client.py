@@ -44,6 +44,10 @@ class FileResult:
     def is_zip(self) -> bool:
         return self.content[:4] == b"PK\x03\x04"
 
+    @property
+    def is_gzip(self) -> bool:
+        return self.content[:2] == b"\x1f\x8b"
+
     def files(self) -> dict[str, bytes]:
         """Alle enthaltenen Dateien; ZIP-Archive werden entpackt."""
         if not self.is_zip:

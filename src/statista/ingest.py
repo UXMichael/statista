@@ -32,6 +32,7 @@ import httpx
 
 from .client import FileResult, GenesisClient
 from .errors import GenesisError, GenesisJobPending, GenesisNoDataError
+from .sources import SOURCES, open_client
 from .state import FetchLog
 from .storage import RawStore
 
@@ -39,7 +40,7 @@ log = logging.getLogger("statista.ingest")
 T = TypeVar("T")
 
 #: Mindestabstand zwischen zwei Anfragen in Sekunden.
-DEFAULT_INTERVAL = {"destatis": 1.0, "regionalstatistik": 3.0}
+DEFAULT_INTERVAL = {name: s.interval for name, s in SOURCES.items()}
 #: GENESIS-Codes, die "keine Daten für diese Tabelle" bedeuten.
 NO_DATA_CODES = {104, 7000}
 JOB_REQUIRED_CODE = 98
@@ -118,6 +119,10 @@ class Throttle:
 def discover(client: GenesisClient, database: str, since: date, throttle: Throttle,
              selection: str = "") -> list[TableRef]:
     """Alle Tabellen, deren Statistik seit ``since`` aktualisiert wurde, plus neue Tabellen."""
+    if hasattr(client, "changed_tables"):  # Quelle kennt den Stand je Tabelle selbst (Eurostat)
+        items = throttle(lambda: client.changed_tables(since, selection))
+        return sorted((TableRef(database, i["Code"], i["Code"], i["Updated"], i["Content"] or "") for i in items),
+                      key=lambda r: r.table)
     changes = throttle(lambda: client.modified_data(
         since.strftime("%d.%m.%Y"), selection=selection, type="all", pagelength=2500))
     refs: dict[str, TableRef] = {}
@@ -170,17 +175,20 @@ def _variant(params: dict[str, Any]) -> str | None:
     return hashlib.sha1(raw.encode()).hexdigest()[:8]
 
 
-def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, base_url: str,
+def _store(store: RawStore, ref: TableRef, result: FileResult, fmt: str, source: str,
            params: dict[str, Any] | None = None):
     params = params or {}
-    ext = f"{fmt}.zip" if result.is_zip else fmt.replace("ffcsv", "ffcsv.csv")
+    if result.is_gzip:
+        ext = f"{fmt}.csv.gz"
+    else:
+        ext = f"{fmt}.zip" if result.is_zip else {"ffcsv": "ffcsv.csv", "sdmxcsv": "sdmxcsv.csv"}.get(fmt, fmt)
     variant = _variant(params)
     return store.put_raw(
         ref.database, ref.statistic, ref.table, result.content,
         extension=ext, content_type=result.content_type or "application/octet-stream",
         variant=variant,
         metadata={
-            "source": base_url + "data/tablefile",
+            "source": source,
             "params": {"name": ref.table, "area": "all", "format": fmt, **params},
             "source_filename": result.filename,
             "source_updated": ref.source_updated.isoformat() if ref.source_updated else None,
@@ -214,12 +222,13 @@ class Ingestor:
         self.should_stop = should_stop
         self._sleep = sleep
         self.run_id: Any = None
+        self._throttle = Throttle(0, sleep=sleep)
         self._totals = RunStats()
 
     def run(self, databases: Iterable[str], since: date | None = None, *, selection: str = "",
             tables: dict[str, list[str]] | None = None, limit: int | None = None,
             force: bool = False, dry_run: bool = False,
-            client_factory: Callable[[str], GenesisClient] = GenesisClient.from_env,
+            client_factory: Callable[[str], Any] = open_client,
             intervals: dict[str, float] | None = None) -> dict[str, RunStats]:
         """Entweder geänderte Tabellen seit ``since`` oder gezielt ``tables`` je Datenbank."""
         databases = list(databases)
@@ -234,10 +243,10 @@ class Ingestor:
         status, error = "ok", None
         try:
             for db in databases:
-                throttle = Throttle(intervals.get(db, 2.0), sleep=self._sleep)
+                throttle = self._throttle = Throttle(intervals.get(db, 2.0), sleep=self._sleep)
                 with client_factory(db) as client:
                     if tables is not None:
-                        refs = [TableRef(db, t, t.split("-")[0], None) for t in tables.get(db, [])]
+                        refs = [self._table_ref(db, t) for t in tables.get(db, [])]
                     else:
                         refs = discover(client, db, since, throttle, selection)  # type: ignore[arg-type]
                         if not dry_run and hasattr(self.state, "upsert_catalog"):
@@ -267,6 +276,16 @@ class Ingestor:
                 self._progress(finished_at=datetime.now(timezone.utc), status=status, error=error)
         return results
 
+    @staticmethod
+    def _table_ref(database: str, table: str) -> TableRef:
+        if SOURCES.get(database) and SOURCES[database].fmt:  # keine GENESIS-Codes <statistik>-<tabelle>
+            return TableRef(database, table.lower(), table.lower(), None)
+        return TableRef(database, table, table.split("-")[0], None)
+
+    def _format(self, database: str) -> str:
+        source = SOURCES.get(database)
+        return (source.fmt if source else None) or self.fmt
+
     def _progress(self, **extra: Any) -> None:
         if self.run_id is None:
             return
@@ -288,9 +307,10 @@ class Ingestor:
                     self._count(stats, "skipped")
                     continue
                 fetch_id = self.state.begin(run_id, ref.database, ref.statistic, ref.table,
-                                            ref.source_updated, self.fmt, variant=self.variant)
+                                            ref.source_updated, self._format(ref.database),
+                                            variant=self.variant)
                 try:
-                    result = throttle(lambda: client.tablefile(ref.table, format=self.fmt,
+                    result = throttle(lambda: client.tablefile(ref.table, format=self._format(ref.database),
                                                                wait_for_job=False, **self.params))
                 except GenesisError as exc:
                     if exc.code == JOB_REQUIRED_CODE:
@@ -329,7 +349,10 @@ class Ingestor:
 
     def _save(self, client: GenesisClient, ref: TableRef, fetch_id: int, result: FileResult,
               stats: RunStats, extra: dict[str, Any] | None = None) -> None:
-        obj = _store(self.store, ref, result, self.fmt, client.base_url, {**self.params, **(extra or {})})
+        source = client.source_url(ref.table) if hasattr(client, "source_url") else client.base_url + "data/tablefile"
+        obj = _store(self.store, ref, result, self._format(ref.database), source, {**self.params, **(extra or {})})
+        if hasattr(client, "store_labels"):
+            client.store_labels(self.store, result, self._throttle)
         self.state.finish(fetch_id, "ok", bucket=obj.bucket, key=obj.key, size=obj.size, sha256=obj.sha256)
         self._count(stats, "ok", obj.size)
         log.debug("%s %s -> %s (%d B)", ref.database, ref.table, obj.key, obj.size)

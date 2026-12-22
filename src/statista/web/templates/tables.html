@@ -4,8 +4,8 @@
 <h1>Tabellen abrufen</h1>
 <div class="card">
   <form method="get" action="/tabellen" class="row">
-    <label>Suche (Code oder Stichwort)<input name="q" value="{{ q }}" placeholder="z.B. 12411* oder Bevölkerung" style="width:300px"></label>
-    <label>Datenbank<select name="db"><option value="">beide</option>
+    <label>Suche (Code oder Stichwort)<input name="q" value="{{ q }}" placeholder="z.B. 12411*, nama_10* oder Bevölkerung" style="width:300px"></label>
+    <label>Datenbank<select name="db"><option value="">alle</option>
       {% for d in DATABASES %}<option value="{{ d }}" {{ 'selected' if d == db }}>{{ DB_LABELS[d] }}</option>{% endfor %}</select></label>
     <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" name="live" value="1" {{ 'checked' if live }}> live beim Server suchen (langsam, nur Codes)</label>
     <button>Suchen</button>
@@ -20,16 +20,17 @@
   <input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
   <h2>{{ rows | length }} Treffer{% if rows | length >= 200 %} (die ersten 200){% endif %}</h2>
   {% set dbs = rows | map(attribute='database') | unique | list %}
-  {% if dbs | length > 1 %}<p class="warn small">Treffer aus beiden Datenbanken. Für einen Abruf bitte oben eine Datenbank wählen.</p>{% endif %}
+  {% if dbs | length > 1 %}<p class="warn small">Treffer aus mehreren Datenbanken. Für einen Abruf bitte oben eine Datenbank wählen.</p>{% endif %}
   <input type="hidden" name="db" value="{{ dbs[0] }}">
   <table>
-    <tr><th></th><th>Code</th><th>Titel</th><th>Zeitraum</th><th>Zuletzt geholt</th>{% if dbs | length > 1 %}<th>Datenbank</th>{% endif %}</tr>
+    <tr><th></th><th>Code</th><th>Titel</th><th>Zeitraum</th><th class="num">Werte</th><th>Zuletzt geholt</th>{% if dbs | length > 1 %}<th>Datenbank</th>{% endif %}</tr>
     {% for r in rows %}
     <tr>
       <td><input type="checkbox" name="codes" value="{{ r.code }}" {{ 'disabled' if dbs | length > 1 }}></td>
       <td><a href="/tabellen/{{ r.database }}/{{ r.code }}"><code>{{ r.code }}</code></a></td>
       <td>{{ r.content }}</td>
       <td class="small muted">{{ r.time_range or '' }}</td>
+      <td class="num small muted">{{ '{:,}'.format(r.value_count).replace(',', '.') if r.value_count else '' }}</td>
       <td class="small">{% if r.last_fetch_id %}<a href="/daten/{{ r.last_fetch_id }}/download">{{ r.last_fetch | dt }}</a>{% else %}–{% endif %}</td>
       {% if dbs | length > 1 %}<td class="small">{{ DB_LABELS.get(r.database, r.database) }}</td>{% endif %}
     </tr>
@@ -40,7 +41,7 @@
   <div class="row">
     <label>Ab Jahr<input name="startyear" value="1900" style="width:90px"></label>
     <label>Bis Jahr<input name="endyear" style="width:90px"></label>
-    <label>Regionalschlüssel<input name="regionalkey" placeholder="z.B. 05*" style="width:120px"></label>
+    {% if dbs[0] in GENESIS_DATABASES %}<label>Regionalschlüssel<input name="regionalkey" placeholder="z.B. 05*" style="width:120px"></label>{% endif %}
   </div>
   <button>Abrufen und speichern</button>
   <span class="small muted">Weitere Filter gibt es auf der Detailseite einer Tabelle.</span>
