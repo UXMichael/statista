@@ -387,20 +387,28 @@ WHERE e.region_level = 'NUTS2' AND e.unit = 'EUR_HAB' AND e.region_code NOT LIKE
 
 ### Tooltips und Marker
 
-Ohne eigene Angaben zeigt die Polygonkarte „Centroid (Longitude and Latitude)“. Im Diagramm unter *Abfrage*:
+Ohne eigene Angaben zeigt die Polygonkarte „Centroid (Longitude and Latitude)“. Sprechende Tooltips entstehen über
+die Spaltennamen, denn Superset zeigt im Tooltip den Namen der Spalte und ihren Wert:
 
-1. **Tooltip-Inhalt** (*Tooltip contents*): `region_name`, `year` und `value` hineinziehen. Das reicht für einen
-   einfachen Tooltip. Als Beschriftung dient das Feld *Beschriftung* der Spalte (Datensatz bearbeiten → Spalten).
-2. **Vorlage** (*Customize tooltips template*) für volle Kontrolle; nutzbar sind die Spalten aus Schritt 1:
+```sql
+SELECT f.umriss, e.value,
+       g.region_name AS "Region",
+       replace(format('%,.0f', e.value), ',', '.') || ' €' AS "BIP pro Kopf 2023"
+FROM eurostat.nama_10r_2gdp e
+JOIN geo.europa g ON g.region_code = e.region_code
+JOIN geo.europa_flaechen f ON f.region_code = e.region_code
+WHERE e.region_level = 'NUTS2' AND e.unit = 'EUR_HAB' AND e.year = 2023
+```
 
-   ```html
-   <b>{{region_name}}</b><br>BIP pro Kopf {{year}}: {{formatNumber value locale="de-DE"}} €
-   ```
+Im Diagramm unter *Abfrage* die Spalten `Region` und `BIP pro Kopf 2023` in **Tooltip-Inhalt** (*Tooltip contents*)
+ziehen; für die Farbe bleibt `MAX(value)` die Metrik. Das Feld *Customize tooltips template* leer lassen: Die Vorlage
+braucht `eval`, das die Content Security Policy von Superset blockiert („Evaluating a string as JavaScript …“).
 
 Marker sind ein eigenes Diagramm **deck.gl Scatterplot** (Streudiagramm) mit `lon`/`lat`, z.B. die Einwohner je Land:
 
 ```sql
-SELECT g.region_name, g.lon, g.lat, e.year, e.value
+SELECT g.lon, g.lat, g.region_name AS "Land",
+       replace(format('%,.0f', e.value), ',', '.') AS "Einwohner 2025"
 FROM geo.europa g JOIN eurostat.demo_gind e ON e.region_code = g.region_code
 WHERE g.region_level = 'NUTS0' AND e.indic_de = 'JAN' AND e.year = 2025
 ```
