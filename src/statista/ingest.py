@@ -251,7 +251,15 @@ class Ingestor:
                     if tables is not None:
                         refs = [self._table_ref(db, t) for t in tables.get(db, [])]
                     else:
-                        refs = discover(client, db, since, throttle, selection)  # type: ignore[arg-type]
+                        try:
+                            refs = discover(client, db, since, throttle, selection)  # type: ignore[arg-type]
+                        except (GenesisError, httpx.HTTPError) as exc:
+                            # Quelle nicht erreichbar: als Fehler zählen, die übrigen Datenbanken trotzdem holen
+                            log.error("%s: Tabellenliste nicht abrufbar: %s", db, exc)
+                            results[db] = RunStats(failed=1, failures=[f"Tabellenliste: {exc}"])
+                            self._totals.failed += 1
+                            self._progress()
+                            continue
                         if not dry_run and hasattr(self.state, "upsert_catalog"):
                             # Nebenbei den Tabellenkatalog der Oberfläche ergänzen
                             self.state.upsert_catalog(db, [{"Code": r.table, "Content": r.label or None}
