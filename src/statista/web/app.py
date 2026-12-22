@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .. import eurostat
@@ -27,6 +28,7 @@ from .worker import DATABASE_LABELS, Scheduler, Task, Worker, free_disk_gb
 
 log = logging.getLogger("statista.web")
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+STATIC_DIR = Path(__file__).parent / "static"
 TABLE_CODE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._*-]{0,40}$")
 FILTER_FIELDS = GENESIS_FILTERS  # alle Filter, die irgendeine Quelle kennt
 CRON_PRESETS = [
@@ -78,9 +80,9 @@ TEMPLATES.env.globals["SOURCE_GROUPS"] = grouped()
 
 VARIABLE_KINDS = {
     "Wert": ("Wertmerkmal", "accent", "die eigentlichen Zahlen"),
-    "räumlich": ("Regionalmerkmal", "ok", "filterbar über Regionalmerkmal/-schlüssel"),
-    "zeitlich": ("Zeitmerkmal", "warn", "Unterteilung innerhalb des Jahres"),
-    "zeitidentifizierend": ("Zeitmerkmal", "warn", "filterbar über Ab/Bis Jahr"),
+    "räumlich": ("Regionalmerkmal", "info", "filterbar über Regionalmerkmal/-schlüssel"),
+    "zeitlich": ("Zeitmerkmal", "", "Unterteilung innerhalb des Jahres"),
+    "zeitidentifizierend": ("Zeitmerkmal", "", "filterbar über Ab/Bis Jahr"),
     "sachlich": ("Sachmerkmal", "muted", "filterbar über Merkmal/Ausprägung"),
 }
 POSITIONS = {"Head": "Kopf", "Columns": "Spalte", "Rows": "Zeile"}
@@ -155,6 +157,7 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
     app = FastAPI(title="statista", lifespan=lifespan)
     app.state.worker = worker
     app.state.scheduler = scheduler
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     def render(request: Request, name: str, **ctx: Any) -> HTMLResponse:
         ctx.setdefault("worker", worker)

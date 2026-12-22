@@ -139,7 +139,8 @@ class LiveData:
         common = set.intersection(*(set(series[f]) for f in generation)) if generation else set()
         if not common:
             raise ValueError("SMARD: keine gemeinsame Viertelstunde mit Werten aller Energieträger")
-        latest = max(common)
+        # Netzlast kommt oft eine Viertelstunde später: dann die letzte Viertelstunde mit allen Werten
+        latest = max(common & set(series[NETZLAST]) or common)
         mw = 4  # MWh je Viertelstunde → mittlere Leistung in MW
         sources = sorted(({"code": code, "bezeichnung": label, "erneuerbar": renewable,
                            "mw": series[f][latest] * mw}
