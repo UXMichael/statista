@@ -1,0 +1,20 @@
+<!-- @dsCard group="Data" height=330 -->
+<div class="g-root" style="padding:24px;background:var(--surface-page);min-height:100%">
+  <div class="g-panel">
+    <div class="g-legend"><span><i style="background:var(--chart-1)"></i>Brent</span><span><i style="background:var(--chart-2)"></i>WTI</span></div>
+    <div class="g-chart">
+      <svg viewBox="0 0 600 200" style="max-width:600px" role="img" aria-label="Rohöl-Spotpreise Brent und WTI, letzte 60 Handelstage">
+        <line class="grid" x1="40" x2="540" y1="20" y2="20"/><line class="grid" x1="40" x2="540" y1="70" y2="70"/><line class="grid" x1="40" x2="540" y1="120" y2="120"/>
+        <line class="axis" x1="40" x2="540" y1="170" y2="170"/>
+        <text class="tick" x="34" y="24" text-anchor="end">100</text><text class="tick" x="34" y="74" text-anchor="end">90</text><text class="tick" x="34" y="124" text-anchor="end">80</text><text class="tick" x="34" y="174" text-anchor="end">70</text>
+        <text class="tick" x="40" y="190">15.10.</text><text class="tick" x="290" y="190" text-anchor="middle">15.11.</text><text class="tick" x="540" y="190" text-anchor="end">15.12.</text>
+        <line class="ref" x1="40" x2="540" y1="58" y2="58"/><text class="ref-label" x="44" y="52">Ø 2026: 92,40 $</text>
+        <path class="line s1" d="M40,80 L90,64 L140,70 L190,40 L240,52 L290,30 L340,46 L390,60 L440,84 L490,96 L540,94"/>
+        <path class="line s2" d="M40,104 L90,92 L140,98 L190,70 L240,82 L290,62 L340,76 L390,88 L440,110 L490,122 L540,122"/>
+        <circle class="end f1" cx="540" cy="94" r="4"/><circle class="end f2" cx="540" cy="122" r="4"/>
+        <text class="end-label" x="550" y="98">Brent</text><text class="end-label" x="550" y="126">WTI</text>
+      </svg>
+      <div class="g-tooltip" style="left:300px;top:6px"><div style="color:var(--ink-muted)">Mo, 15.11.2026</div><div><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--chart-1);margin-right:6px"></i>Brent: <b>96,10 $</b></div></div>
+    </div>
+  </div>
+</div>
