@@ -351,3 +351,7 @@ def test_ui_live_page_and_api():
     data = web.get("/api/live/strompreis", params={"zone": "FR"}).json()
     assert data["ok"] and data["daten"]["zone"] == "FR" and data["daten"]["bezeichnung"] == "Frankreich"
     assert web.get("/api/live/gibtsnicht").status_code == 404
+    css = web.get("/static/glut.css")
+    assert css.status_code == 200 and "--brand:" in css.text
+    assert web.get("/static/fonts/public-sans.woff2").status_code == 200
+    assert 'href="/static/glut.css"' in page.text and "aria-current=page" in page.text

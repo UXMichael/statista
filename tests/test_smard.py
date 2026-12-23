@@ -28,6 +28,8 @@ def fake_series(filter_id, resolution):
         step = 900_000 if resolution == "quarterhour" else H
         starts = [ms(2026, 12, 14), ms(2026, 12, 21)]
         week = [[starts[1] + i * step, float(filter_id % 50 + i % 4)] for i in range(7 * 24 * H // step)]
+        if filter_id == 410:  # Netzlast hängt eine Viertelstunde hinterher, wie bei SMARD üblich
+            week = week[:-1]
         points = {starts[0]: [[ms(2026, 12, 20, 23), 70.0]], starts[1]: week}
     if filter_id == 1224:
         points = {s: [[p[0], None] for p in pts] for s, pts in points.items()}
@@ -115,7 +117,7 @@ def test_live_power_panels_and_cache():
 
     mix = live.get("strommix")["daten"]
     assert "kernenergie" not in {q["code"] for q in mix["quellen"]}
-    assert 0 < mix["anteil_erneuerbar"] < 1 and mix["netzlast_mw"] == (410 % 50 + 3) * 4
+    assert 0 < mix["anteil_erneuerbar"] < 1 and mix["netzlast_mw"] == (410 % 50 + 2) * 4  # letzte Viertelstunde mit Netzlast
     assert mix["verlauf"] and len(mix["verlauf"][0]) == 4
 
 

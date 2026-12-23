@@ -1,0 +1,133 @@
+/* Glut — Komponenten. Werte nur über Tokens aus tokens.css (var(--…)). Präfix g- */
+@import url("https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&family=Public+Sans:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@100..800&display=swap");
+
+.g-root, .g-root * { box-sizing: border-box; }
+.g-root { font-family: var(--font-text); color: var(--ink); font-size: 16px; line-height: 26px;
+  font-feature-settings: "kern" 1; -webkit-font-smoothing: antialiased; }
+.g-num { font-variant-numeric: tabular-nums; }
+
+/* Fokus: ein Ring für alles, mind. 3:1 auf jeder Fläche */
+.g-btn:focus-visible, .g-input:focus-visible, .g-select:focus-visible, .g-nav a:focus-visible,
+.g-table tr:focus-visible, .g-check:focus-visible {
+  outline: 2px solid var(--brand-strong); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- Button */
+.g-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid transparent;
+  font: 600 14px/20px var(--font-text); cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: background-color .12s ease, border-color .12s ease; }
+.g-btn--primary { background: var(--brand-strong); color: var(--on-brand); }
+.g-btn--primary:hover { background: var(--brand-text); }
+[data-theme="dark"] .g-btn--primary:hover { background: var(--brand-text); }
+.g-btn--secondary { background: var(--surface); color: var(--brand-text); border-color: var(--line-strong); }
+.g-btn--secondary:hover { background: var(--brand-tint); }
+.g-btn--ghost { background: transparent; color: var(--ink); }
+.g-btn--ghost:hover { background: var(--surface-sunken); }
+.g-btn--danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.g-btn--danger:hover { background: var(--danger-tint); }
+.g-btn--sm { min-height: 32px; padding: 0 var(--space-3); font-size: 13px; }
+.g-btn[disabled], .g-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+
+/* ---------------------------------------------------------------- Feld */
+.g-field { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+.g-field > label { font: 600 14px/20px var(--font-text); color: var(--ink); }
+.g-field .g-hint { font: 450 12.5px/18px var(--font-text); color: var(--ink-muted); }
+.g-field .g-error { font: 500 12.5px/18px var(--font-text); color: var(--danger); }
+.g-input, .g-select { min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: 400 14px/20px var(--font-text); }
+.g-input::placeholder { color: var(--ink-muted); }
+.g-input[aria-invalid="true"] { border-color: var(--danger); }
+.g-code-input { font-family: var(--font-mono); font-size: 13px; }
+
+/* ---------------------------------------------------------------- Badge */
+.g-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--space-2); border-radius: var(--radius-sm);
+  font: 600 12.5px/18px var(--font-text); background: var(--surface-sunken); color: var(--ink); }
+.g-badge::before { content: ""; width: 7px; height: 7px; border-radius: var(--radius-pill); background: currentColor; }
+.g-badge--ok { background: var(--success-tint); color: var(--success); }
+.g-badge--warn { background: var(--warning-tint); color: var(--warning); }
+.g-badge--danger { background: var(--danger-tint); color: var(--danger); }
+.g-badge--info { background: var(--petrol-tint); color: var(--petrol); }
+.g-badge--brand { background: var(--brand-tint); color: var(--brand-text); }
+.g-badge--live::before { background: var(--brand); border-radius: 2px; }
+
+/* ---------------------------------------------------------------- Hinweis */
+.g-notice { display: grid; grid-template-columns: 20px 1fr; gap: var(--space-1) var(--space-3); align-items: start;
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken);
+  font: 400 14px/21px var(--font-text); color: var(--ink); }
+.g-notice svg { width: 20px; height: 20px; margin-top: 1px; }
+.g-notice strong { display: block; font-weight: 600; }
+.g-notice--info { background: var(--petrol-tint); } .g-notice--info svg { color: var(--petrol); }
+.g-notice--warn { background: var(--warning-tint); } .g-notice--warn svg { color: var(--warning); }
+.g-notice--danger { background: var(--danger-tint); } .g-notice--danger svg { color: var(--danger); }
+.g-notice--ok { background: var(--success-tint); } .g-notice--ok svg { color: var(--success); }
+
+/* ---------------------------------------------------------------- Panel */
+.g-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
+.g-panel__head { display: flex; justify-content: space-between; align-items: start; gap: var(--space-4); flex-wrap: wrap;
+  margin-bottom: var(--space-4); }
+.g-panel__title { margin: 0; font: 650 24px/30px var(--font-display); letter-spacing: -0.01em; }
+.g-panel__sub { margin: 2px 0 0; font: 400 14px/21px var(--font-text); color: var(--ink-muted); }
+.g-panel__foot { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
+  margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line);
+  font: 450 12.5px/18px var(--font-text); color: var(--ink-muted); }
+
+/* ---------------------------------------------------------------- Kennzahl */
+.g-stats { display: flex; gap: var(--space-6); flex-wrap: wrap; }
+.g-stat { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
+.g-stat__label { font: 500 14px/20px var(--font-text); color: var(--ink-muted); }
+.g-stat__value { font: 650 40px/44px var(--font-text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.g-stat__value small { font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--ink-muted); margin-left: 4px; }
+.g-stat--sm .g-stat__value { font-size: 22px; line-height: 28px; }
+.g-stat__sub { font: 450 12.5px/18px var(--font-text); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+/* Signatur: der Glutpunkt markiert den einen Wert, um den es gerade geht */
+.g-stat--live .g-stat__label::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px;
+  border-radius: 2px; background: var(--brand); vertical-align: 0; }
+
+/* ---------------------------------------------------------------- Tabelle */
+.g-table { width: 100%; border-collapse: collapse; font: 400 14px/21px var(--font-text); color: var(--ink); }
+.g-table th { text-align: left; font: 600 13px/18px var(--font-text); color: var(--ink-muted);
+  background: var(--surface-sunken); padding: var(--space-2) var(--space-4); }
+.g-table td { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); vertical-align: top; }
+.g-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-table code, .g-code { font: 450 13px/20px var(--font-mono); color: var(--ink); }
+.g-table tbody tr:hover td { background: var(--surface-sunken); }
+.g-table tr[aria-selected="true"] td { background: var(--brand-tint); }
+.g-delta-up::before { content: "▲ "; font-size: .8em; }
+.g-delta-down::before { content: "▼ "; font-size: .8em; }
+
+/* ---------------------------------------------------------------- Navigation */
+.g-nav { display: flex; align-items: center; gap: var(--space-6); height: 56px; padding: 0 var(--space-5);
+  background: var(--surface); border-bottom: 1px solid var(--line); }
+.g-nav__brand { display: inline-flex; align-items: center; gap: var(--space-2); font: 750 18px/1 var(--font-display);
+  letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+.g-nav__brand::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: var(--brand); }
+.g-nav__links { display: flex; gap: var(--space-1); height: 100%; }
+.g-nav a:not(.g-nav__brand) { display: inline-flex; align-items: center; height: 100%; padding: 0 var(--space-3);
+  font: 500 14px/20px var(--font-text); color: var(--ink-muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.g-nav a:not(.g-nav__brand):hover { color: var(--ink); }
+.g-nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--brand); font-weight: 600; }
+
+/* ---------------------------------------------------------------- Diagramm */
+.g-chart { position: relative; width: 100%; font: 450 11.5px/1 var(--font-text); }
+.g-chart svg { display: block; width: 100%; overflow: visible; }
+.g-chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.g-chart .axis { stroke: var(--chart-axis); stroke-width: 1; }
+.g-chart .tick { fill: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.g-chart .ref { stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.g-chart .ref-label { fill: var(--ink-muted); }
+.g-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.g-chart .end { stroke: var(--surface); stroke-width: 2; }
+.g-chart .end-label { fill: var(--ink); font-weight: 600; font-size: 12px; }
+.g-chart .s1 { stroke: var(--chart-1); } .g-chart .s2 { stroke: var(--chart-2); }
+.g-chart .s3 { stroke: var(--chart-3); } .g-chart .s4 { stroke: var(--chart-4); }
+.g-chart .f1 { fill: var(--chart-1); } .g-chart .f2 { fill: var(--chart-2); }
+.g-chart .f3 { fill: var(--chart-3); } .g-chart .f4 { fill: var(--chart-4); }
+.g-chart .wash { fill: var(--chart-1); fill-opacity: .1; }
+.g-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; font: 450 13px/18px var(--font-text); color: var(--ink-muted); margin-bottom: var(--space-2); }
+.g-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.g-tooltip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); padding: 6px 9px; font: 400 12.5px/18px var(--font-text); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .g-btn { transition: none; }
+}

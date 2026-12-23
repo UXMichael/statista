@@ -1,0 +1,13 @@
+<!-- @dsCard group="Forms" height=190 -->
+<div class="g-root" style="padding:24px;background:var(--surface-page);min-height:100%">
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:start">
+    <div class="g-field"><label for="z">Gebotszone</label>
+      <select id="z" class="g-select"><option>Deutschland/Luxemburg</option><option>Frankreich</option></select></div>
+    <div class="g-field"><label for="c">Tabellencode</label>
+      <input id="c" class="g-input g-code-input" placeholder="12411*" value="12411-0001">
+      <span class="g-hint">Code oder Muster mit *</span></div>
+    <div class="g-field"><label for="y">Ab Jahr</label>
+      <input id="y" class="g-input" value="19xx" aria-invalid="true" aria-describedby="ye">
+      <span class="g-error" id="ye">Jahreszahl mit vier Ziffern eingeben, z. B. 2019.</span></div>
+  </div>
+</div>
