@@ -183,6 +183,24 @@ def test_ui_eurostat(dsn):
     assert worker.pending.pop().databases == ["eurostat", "ezb"]
 
 
+def test_silver_pending_covers_every_source(dsn):
+    from statista.sources import SOURCES
+
+    with FetchLog(dsn) as st:
+        st.migrate()
+        run = st.start_run(["destatis"], None)
+        expected = set()
+        for name, source in SOURCES.items():
+            fetch = st.begin(run, name, "x", "x", None, source.fmt or "ffcsv")
+            st.finish(fetch, "ok", bucket="raw", key=f"{name}/x", size=1, sha256="0")
+            expected.add(name)
+        fetch = st.begin(run, "destatis", "y", "y", None, "xlsx")  # GENESIS-Excel lässt sich nicht umwandeln
+        st.finish(fetch, "ok", bucket="raw", key="destatis/y", size=1, sha256="0")
+        pending = st.silver_pending()
+        assert {f["database"] for f in pending} == expected and fetch not in {f["id"] for f in pending}
+        assert [f["database"] for f in st.silver_pending(database="bundesbank")] == ["bundesbank"]
+
+
 def test_migration_marks_old_filtered_fetches(dsn):
     with FetchLog(dsn) as st:
         st.migrate()

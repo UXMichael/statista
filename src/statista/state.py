@@ -19,6 +19,8 @@ import uuid
 from datetime import date, datetime
 from typing import Any, Iterable
 
+from .sources import SOURCES
+
 SCHEMA_SQL = """
 CREATE SCHEMA IF NOT EXISTS ingest;
 
@@ -208,12 +210,18 @@ class FetchLog:
     # ---------------------------------------------------------------- silver
     def silver_pending(self, *, retry_errors: bool = False, database: str | None = None,
                        table: str | None = None, fetch_ids: list[int] | None = None) -> list[dict[str, Any]]:
-        """Erfolgreiche Flatfile-Abrufe, die noch nicht in Silver übernommen wurden (älteste zuerst)."""
+        """Erfolgreiche Abrufe, die noch nicht in Silver übernommen wurden (älteste zuerst).
+
+        Umwandeln lassen sich GENESIS-Flatfiles und das feste Rohformat jeder Quelle. Das Format
+        zählt nur zusammen mit der Quelle: ``xlsx`` gibt es auch bei GENESIS, dort ohne Umwandlung.
+        """
+        fixed = [(name, s.fmt) for name, s in SOURCES.items() if s.fmt]
         done = "('ok', 'skipped')" if retry_errors else "('ok', 'skipped', 'error')"
-        sql = ("SELECT f.* FROM ingest.fetch_log f WHERE f.status = 'ok' AND f.format IN ('ffcsv', 'sdmxcsv') "
+        sql = ("SELECT f.* FROM ingest.fetch_log f WHERE f.status = 'ok' AND (f.format = 'ffcsv' "
+               f"OR (f.database, f.format) IN ({', '.join(['(%s, %s)'] * len(fixed))})) "
                "AND f.s3_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ingest.silver_log s "
                f"WHERE s.fetch_id = f.id AND s.status IN {done})")
-        params: list[Any] = []
+        params: list[Any] = [v for pair in fixed for v in pair]
         if database:
             sql += " AND f.database = %s"
             params.append(database)

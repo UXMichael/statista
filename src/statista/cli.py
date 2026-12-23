@@ -45,8 +45,8 @@ def _parser() -> argparse.ArgumentParser:
 
     i = sub.add_parser("ingest", help="Geänderte Tabellen als Rohdaten in S3 ablegen (Status in Postgres)")
     i.add_argument("--databases", default="destatis,regionalstatistik",
-                   help="Kommagetrennt: destatis, regionalstatistik, eurostat, oilbulletin, eia, smard, ezb "
-                        "(Standard: die beiden deutschen; --db wird hier ignoriert)")
+                   help="Kommagetrennt: destatis, regionalstatistik, eurostat, oilbulletin, eia, smard, ezb, "
+                        "bundesbank (Standard: die beiden deutschen; --db wird hier ignoriert)")
     g = i.add_mutually_exclusive_group()
     g.add_argument("--since", help="Stichtag tt.mm.jjjj oder jjjj-mm-tt")
     g.add_argument("--months", type=int, default=3, help="Zeitraum in Monaten (Standard 3)")
