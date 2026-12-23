@@ -9,7 +9,8 @@ Python-Client für die GENESIS-Webservices (REST/JSON, Version 2020) von
 
 Dazu kommen Daten aus ganz Europa von [Eurostat](#eurostat-europa) sowie
 [Kraftstoff-, Heizöl- und Rohölpreise](#energie--und-ölpreise),
-[Strommarktdaten von SMARD](#strommarkt-smard) und [Wechselkurse der EZB](#wechselkurse-ezb).
+[Strommarktdaten von SMARD](#strommarkt-smard), [Wechselkurse der EZB](#wechselkurse-ezb) und
+[Zeitreihen der Bundesbank](#zinsen-immobilien-konjunktur-bundesbank).
 Die Seite [Live](#live-dashboard) zeigt die aktuellen Werte direkt von den Schnittstellen.
 
 Beide Datenbanken laufen auf GENESIS und haben dieselbe API. Beide veröffentlichen
@@ -340,6 +341,49 @@ WHERE waehrung = 'USD' ORDER BY time DESC LIMIT 10;
 kommerzielle Nutzung eine Lizenz, auch für Indexwerte, die die EZB veröffentlicht (Daten Dritter). Die nach
 MiFID II nach 15 Minuten kostenlosen Handelsdaten dürfen nach den Bedingungen der Handelsplätze meist nicht
 weitergegeben werden.
+
+## Zinsen, Immobilien, Konjunktur (Bundesbank)
+
+Zeitreihen der Deutschen Bundesbank über deren
+[SDMX-Webservice](https://statistiken.bundesbank.de/statistiken-de/hilfe-970224?article=bundesbank-sdmx-web-service-api-991208),
+ohne Anmeldung (`src/statista/bundesbank.py`). Quellenangabe „Quelle: Deutsche Bundesbank“.
+
+| Datenbank | Datensatz | Inhalt |
+|---|---|---|
+| `bundesbank` | `bankzinsen_monatlich` | Zinssätze und Volumina für Kredite und Einlagen, Bestand und Neugeschäft, seit 2003 |
+| `bundesbank` | `immobilienpreise_quartal`, `immobilienpreise_jaehrlich` | Preisindizes für Wohn- und Gewerbeimmobilien |
+| `bundesbank` | `aktivitaetsindex_woechentlich` | Wöchentlicher Aktivitätsindex (WAI) |
+| `bundesbank` | `lkw_maut_taeglich` | Lkw-Maut-Fahrleistungsindex, Ursprungswerte und bereinigt |
+| `bundesbank` | `bankstatistik_laender` | 12 Kennzahlen zu Krediten und Einlagen je Bundesland, 2002 bis Ende 2024 |
+
+```bash
+docker compose run --rm ingest ingest --databases bundesbank
+```
+
+Filter: Jahre. **Silver:** `bundesbank.<datensatz>`; `reihe` ist der Zeitreihenschlüssel der Bundesbank,
+`reihe_label` ihr Titel, `value_flag = 'P'` heißt vorläufig. Bankzinsen haben zusätzlich `zinsart` und `geschaeft`,
+Immobilienpreise `gebiet` und `anbieter`. `bankstatistik_laender` hat stattdessen `kennzahl` und in `region_code` den
+Länderschlüssel (`09` = Bayern), passend zu `geo.regionen`.
+
+> **Zu beachten:**
+> - Die Länderreihen (`BBBK7`) enden in der Schnittstelle mit dem 4. Quartal 2024 (Stand 23.12.2026).
+> - Sie beruhen auf Regionalmeldungen der Banken und entsprechen nicht genau den Krediten und Einlagen der
+>   Kunden, die im jeweiligen Land wohnen.
+> - Viele Immobilienpreise beruhen auf Daten Dritter (bulwiengesa, vdpResearch, Hypoport; siehe `anbieter_label`).
+>   Vor einer kommerziellen Weitergabe die Rechte klären.
+
+```sql
+-- Bauzinsen im Neugeschäft
+SELECT time, value AS prozent FROM iceberg.bundesbank.bankzinsen_monatlich
+WHERE reihe = 'BBIM1.M.DE.B.A2C.A.R.A.2250.EUR.N' ORDER BY time DESC LIMIT 12;
+
+-- Einlagen je Bundesland für die Karte
+SELECT g.region_name, b.value AS mrd_eur, f.umriss
+FROM iceberg.bundesbank.bankstatistik_laender b
+JOIN iceberg.geo.regionen g ON g.region_code = b.region_code AND g.region_level = b.region_level
+JOIN iceberg.geo.regionen_flaechen f ON f.region_code = b.region_code AND f.region_level = b.region_level
+WHERE b.kennzahl = 'OEAI01' AND b.time = '2024-Q4';
+```
 
 ## Silver-Schicht (Iceberg)
 

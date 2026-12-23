@@ -1,6 +1,7 @@
 """Gemeinsames Gerüst für kleine Quellen mit wenigen, fest bekannten Datensätzen.
 
-Genutzt von :mod:`statista.energie` (Weekly Oil Bulletin, EIA) und :mod:`statista.ezb`.
+Genutzt von :mod:`statista.energie` (Weekly Oil Bulletin, EIA), :mod:`statista.ezb`
+und :mod:`statista.bundesbank`.
 Ein Client hat dieselben Aufrufe wie :class:`~statista.eurostat.EurostatClient`, soweit der
 Import sie braucht; :func:`build_dataset` erzeugt dieselben Silver-Spalten wie bei Eurostat.
 """
@@ -65,7 +66,9 @@ class DatasetClient:
     retry_rate_limit = True
 
     def _get(self, url: str, **params: Any) -> httpx.Response:
-        response = self._http.get(url, params=params or None)
+        return self._check(self._http.get(url, params=params or None))
+
+    def _check(self, response: httpx.Response) -> httpx.Response:
         # 5xx und ggf. 429 wiederholt der Import selbst, alles andere ist endgültig
         retryable = response.status_code >= 500 or (response.status_code == 429 and self.retry_rate_limit)
         if response.is_error and not retryable:
@@ -99,7 +102,11 @@ class DatasetClient:
 
 def build_dataset(rows: list[dict[str, Any]], table_code: str, title: str, freq: tuple[str, str | None],
                   region_labels: dict[str, str] | None = None) -> Any:
-    """Zeilen (``time``, ``region``, ``value_raw``, ``unit``, ``dims``) in Silver-Spalten umwandeln."""
+    """Zeilen (``time``, ``region``, ``value_raw``, ``unit``, ``dims``) in Silver-Spalten umwandeln.
+
+    Optional je Zeile: ``flag`` (Kennzeichen des Werts) und ``level`` (Regionalebene als Code und
+    Bezeichnung; ohne sie wird die Ebene wie bei Eurostat aus dem Code abgeleitet).
+    """
     import pyarrow as pa
 
     from .eurostat import ParsedDataset, region_level
@@ -109,7 +116,8 @@ def build_dataset(rows: list[dict[str, Any]], table_code: str, title: str, freq:
         raise SilverValidationError("Datei enthält keine Werte")
     dims = list(rows[0]["dims"])
     has_region = any(r["region"] for r in rows)
-    cols: dict[str, list[Any]] = {k: [] for k in ("time", "year", "value", "value_raw", "value_unit", "row_key")}
+    cols: dict[str, list[Any]] = {k: [] for k in ("time", "year", "value", "value_raw", "value_unit", "value_flag",
+                                                "row_key")}
     if has_region:
         cols |= {"region_level": [], "region_level_label": [], "region_code": [], "region_label": []}
     names = {d: column_name(d) for d in dims}
@@ -132,8 +140,9 @@ def build_dataset(rows: list[dict[str, Any]], table_code: str, title: str, freq:
         cols["value"].append(value)
         cols["value_raw"].append(None if raw is None else str(raw))
         cols["value_unit"].append(r["unit"])
+        cols["value_flag"].append(r.get("flag"))
         if has_region:
-            level, level_label = region_level(r["region"])
+            level, level_label = r.get("level") or region_level(r["region"])
             cols["region_level"].append(level)
             cols["region_level_label"].append(level_label)
             cols["region_code"].append(r["region"])
@@ -159,7 +168,7 @@ def build_dataset(rows: list[dict[str, Any]], table_code: str, title: str, freq:
         columns |= {k: pa.array(cols[k], text)
                     for k in ("region_level", "region_level_label", "region_code", "region_label")}
     columns |= {"value_unit": pa.array(cols["value_unit"], text), "value": pa.array(cols["value"], pa.float64()),
-                "value_raw": pa.array(cols["value_raw"], text), "value_flag": pa.nulls(n, text),
+                "value_raw": pa.array(cols["value_raw"], text), "value_flag": pa.array(cols["value_flag"], text),
                 "value_seq": pa.array([1] * n, int32), "row_key": pa.array(cols["row_key"], text)}
     for name in names.values():
         columns[name] = pa.array(cols[name], text)

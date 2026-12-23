@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from . import energie, eurostat, ezb, smard
+from . import bundesbank, energie, eurostat, ezb, smard
 from .client import DATABASES as GENESIS_DATABASES
 from .client import GenesisClient
 
@@ -93,6 +93,12 @@ SOURCES: dict[str, Source] = {
         "EZB Wechselkurse", 1.0, ezb.FORMAT, group="Finanzen",
         description="Euro-Referenzkurse von rund 30 Währungen, täglich und als Monatsdurchschnitt seit 1999.",
         attribution=ezb.ATTRIBUTION, link="https://data.ecb.europa.eu/", filters=YEARS),
+    bundesbank.DATABASE: Source(
+        "Deutsche Bundesbank", 1.0, bundesbank.FORMAT, group="Finanzen",
+        description="Bankzinsen, Immobilienpreise, Wochenaktivitätsindex, Lkw-Maut sowie Kredite und Einlagen je "
+                    "Bundesland (diese in der Schnittstelle nur bis Ende 2024). Immobilienpreise beruhen teils auf "
+                    "Daten Dritter.",
+        attribution=bundesbank.ATTRIBUTION, link="https://statistiken.bundesbank.de/", filters=YEARS),
 }
 
 
@@ -108,6 +114,8 @@ def open_client(name: str) -> Any:
         return smard.SmardClient.from_env()
     if name == ezb.DATABASE:
         return ezb.EzbClient.from_env()
+    if name == bundesbank.DATABASE:
+        return bundesbank.BundesbankClient.from_env()
     if name in energie.SOURCES:
         return energie.SOURCES[name]()
     return GenesisClient.from_env(name)
