@@ -337,3 +337,17 @@ def test_ui_sources_page(dsn):
     assert 'value="oilbulletin|wob_preise"' not in search or "mehreren Quellen" in search
     detail = web.get("/tabellen/ezb/eurokurse_taeglich").text
     assert 'name="startyear"' in detail and 'name="timeslices"' not in detail and "EZB-Statistiken" in detail
+
+
+def test_ui_live_page_and_api():
+    from test_smard import make_client, ms
+
+    from statista.live import LiveData
+
+    live = LiveData(smard_factory=lambda: make_client([]), clock=lambda: ms(2026, 12, 21, 10) / 1000)
+    web = TestClient(create_app(start_background=False, live=live))
+    page = web.get("/live")
+    assert page.status_code == 200 and "Day-Ahead-Strompreis" in page.text and 'href="/live"' in page.text
+    data = web.get("/api/live/strompreis", params={"zone": "FR"}).json()
+    assert data["ok"] and data["daten"]["zone"] == "FR" and data["daten"]["bezeichnung"] == "Frankreich"
+    assert web.get("/api/live/gibtsnicht").status_code == 404

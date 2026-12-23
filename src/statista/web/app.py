@@ -19,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 
 from .. import eurostat
 from ..errors import GenesisError
+from ..live import LiveData
 from ..sources import GENESIS_DATABASES, GENESIS_FILTERS, SOURCES, grouped, open_client
 from ..state import FetchLog
 from ..storage import RawStore
@@ -133,8 +134,9 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
                state_factory: Callable[[], FetchLog] = FetchLog,
                store_factory: Callable[[], RawStore] = RawStore,
                client_factory: Callable[[str], Any] = open_client,
-               start_background: bool = True) -> FastAPI:
+               start_background: bool = True, live: LiveData | None = None) -> FastAPI:
     worker = worker or Worker(store_factory, state_factory, client_factory)
+    live = live or LiveData()
     scheduler = scheduler or Scheduler(worker, state_factory)
     meta_cache: dict[tuple[str, str], tuple[float, Any]] = {}
 
@@ -433,6 +435,18 @@ def create_app(worker: Worker | None = None, scheduler: Scheduler | None = None,
             state.delete_schedule(schedule_id)
         scheduler.reload()
         return back("/jobs", "Zeitplan gelöscht.")
+
+    # ----------------------------------------------------------------- live
+    @app.get("/live", response_class=HTMLResponse)
+    def live_page(request: Request):
+        return render(request, "live.html")
+
+    @app.get("/api/live/{panel}")
+    def api_live(panel: str, zone: str = ""):
+        try:
+            return live.get(panel, zone if panel == "strompreis" else "")
+        except KeyError:
+            raise HTTPException(404, f"unbekannte Kachel {panel!r}") from None
 
     @app.get("/api/status")
     def api_status():
